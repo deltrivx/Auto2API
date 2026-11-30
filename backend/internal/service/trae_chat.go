@@ -653,10 +653,9 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 				finishReason = reason
 			}
 			if errMsg := traeEventError(event); errMsg != "" {
-				if !clientStream {
-					c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"message": errMsg, "type": "upstream_error"}})
-				}
-				return nil, fmt.Errorf("trae: 上游错误: %s", errMsg)
+				// 额度耗尽 / 风控 / 登录态失效都是账号级问题，换号通常能继续；
+				// 交给网关 failover，避免把 502 直接抛给客户端。
+				return nil, traeFailoverError(errMsg)
 			}
 			continue
 		}
@@ -679,10 +678,9 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 			finishReason = reason
 		}
 		if errMsg := traeEventError(event); errMsg != "" {
-			if !clientStream {
-				c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"message": errMsg, "type": "upstream_error"}})
-			}
-			return nil, fmt.Errorf("trae: 上游错误: %s", errMsg)
+			// 额度耗尽 / 风控 / 登录态失效都是账号级问题，换号通常能继续；
+			// 交给网关 failover，避免把 502 直接抛给客户端。
+			return nil, traeFailoverError(errMsg)
 		}
 	}
 
@@ -692,6 +690,12 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 	if usage.InputTokens == 0 && usage.OutputTokens == 0 {
 		usage.InputTokens = traeEstimatePromptTokens(body)
 		usage.OutputTokens = traeEstimateTokens(content.String()) + traeEstimateTokens(reasoning.String())
+	}
+
+	if content.Len() == 0 && reasoning.Len() == 0 && len(toolCalls.list()) == 0 {
+		// 上游 200 但没有任何正文/推理/工具调用，多为 free 额度耗尽或账号被限；
+		// 换号重试，全部失败再由 handler 统一回错误。
+		return nil, traeFailoverError("上游未返回任何内容（账号额度可能已耗尽）")
 	}
 
 	if !clientStream {
@@ -973,6 +977,20 @@ func traeEventError(event map[string]any) string {
 	return firstNonEmpty(traeStringValue(event, "message", "msg"), "未知错误")
 }
 
+// traeFailoverError 把 Trae 上游错误包成可切换账号的 failover 错误。
+// Trae 的报错（额度耗尽、请求被限制、登录态异常）都属账号级问题，
+// 返回普通 error 会让网关在第一个账号上就终止，错误率被放大。
+func traeFailoverError(msg string) error {
+	body, _ := json.Marshal(map[string]string{"error": msg})
+	return &UpstreamFailoverError{
+		StatusCode:        http.StatusBadGateway,
+		ResponseBody:      body,
+		Scope:             GatewayFailureScopeAccount,
+		NextAccountAction: NextAccountRetry,
+		ClientMessage:     msg,
+	}
+}
+
 // testTraeAccountConnection 是账号「连接测试」的 Trae 实现。
 //
 // 走真实对话链路（llm_utils_chat + function 回退），把上游回答作为测试内容回显；
@@ -1062,7 +1080,9 @@ func (s *AccountTestService) testTraeAccountConnection(c *gin.Context, account *
 		_ = resp.Body.Close()
 
 		if strings.TrimSpace(content.String()) == "" {
-			s.sendEvent(c, TestEvent{Type: "content", Text: "（上游未返回文本内容）"})
+			// 空正文说明该账号实际不可用（free 额度耗尽时上游就是空回复）；
+			// 报 success 会让面板与渠道监控长期误判为健康。
+			return s.sendErrorAndEnd(c, "上游未返回文本内容（账号额度可能已耗尽）")
 		}
 		s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})
 		return nil

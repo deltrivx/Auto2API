@@ -123,9 +123,15 @@ func FingerprintMacSpecIssue() []string {
 		"Apple M2":     {[]int{8, 10}, []int{8, 16, 24}},
 		"Apple M3":     {[]int{8, 10}, []int{8, 16, 24}},
 		"Apple M3 Pro": {[]int{11, 12}, []int{18, 36}},
+		"Apple M3 Max": {[]int{14, 16}, []int{36, 48, 64, 96, 128}},
 		"Apple M4":     {[]int{8, 10}, []int{16, 24, 32}},
-		"Apple M4 Pro": {[]int{12, 14}, []int{24, 48}},
-		"Apple M4 Max": {[]int{14, 16}, []int{36, 64}},
+		"Apple M4 Pro": {[]int{12, 14}, []int{24, 48, 64}},
+		"Apple M4 Max": {[]int{14, 16}, []int{36, 48, 64, 128}},
+	}
+
+	allowedScreens := make(map[string]bool, len(workBuddyMacScreens))
+	for _, s := range workBuddyMacScreens {
+		allowedScreens[s] = true
 	}
 
 	var issues []string
@@ -145,8 +151,26 @@ func FingerprintMacSpecIssue() []string {
 				issues = append(issues, fmt.Sprintf("%s 不存在 %dGB 版本", cpu.Model, m))
 			}
 		}
-		if len(cpu.Screens) == 0 || len(cpu.Disks) == 0 {
-			issues = append(issues, cpu.Model+" 缺少屏幕/容量约束")
+		if len(cpu.Disks) == 0 {
+			issues = append(issues, cpu.Model+" 缺少容量约束")
+		}
+		// 芯片必须绑定机型：机型决定主机名形态与可用面板，屏幕必须来自该机型。
+		if len(cpu.MacForms) == 0 {
+			issues = append(issues, cpu.Model+" 缺少机型绑定")
+			continue
+		}
+		for _, form := range cpu.MacForms {
+			if !strings.HasPrefix(form.Host, "MacBook") {
+				issues = append(issues, cpu.Model+" 机型不合法: "+form.Host)
+			}
+			if len(form.Screens) == 0 {
+				issues = append(issues, cpu.Model+" 机型 "+form.Host+" 缺少屏幕")
+			}
+			for _, sc := range form.Screens {
+				if !allowedScreens[sc] {
+					issues = append(issues, fmt.Sprintf("%s/%s 非内置面板 %s", cpu.Model, form.Host, sc))
+				}
+			}
 		}
 	}
 	return issues

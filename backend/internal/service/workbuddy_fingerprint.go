@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // WorkBuddy 账号硬件指纹。
@@ -126,15 +127,29 @@ func sha1Sum(b []byte) []byte {
 	return sum[:]
 }
 
-// workBuddyStableMAC 由账号 key 稳定派生本地管理单播 MAC。
+// workBuddyMACOUIs 是按 OS 家族挑选的真实网卡厂商前缀（OUI）。
 //
-// 第一个字节强制为 0x02（本地管理 + 单播），避免与任何真实厂商 OUI 冲突；
-// 同一 key 每次得到同一 MAC，满足上游对设备稳定性的要求。
-func workBuddyStableMAC(key string) string {
+// 真实设备的 MAC 一定是「全球唯一 + 单播」，且前三字节是厂商注册前缀。
+// 早先统一用 02:xx（本地管理地址）在真实网卡里几乎不会出现，属于一眼假的
+// 特征；现在按家族取真实 OUI，后三字节仍由账号 key 稳定派生。
+var workBuddyMACOUIs = map[workBuddyOSFamily][]string{
+	workBuddyOSMac:     {"a4:83:e7", "f0:18:98", "3c:22:fb", "8c:85:90", "f0:99:bf", "f4:5c:89"},
+	workBuddyOSWindows: {"00:1b:21", "04:d4:c4", "d4:be:d9", "8c:16:45", "e0:d5:5e", "2c:56:dc", "3c:97:0e"},
+	workBuddyOSLinux:   {"3c:97:0e", "00:1b:21", "2c:56:dc", "8c:16:45"},
+}
+
+// workBuddyStableMAC 由账号 key 稳定派生一个真实形态的 MAC。
+//
+// 前三字节取该家族的真实厂商 OUI，后三字节由摘要派生并把首字节的低两位
+// 清零（全球唯一 + 单播），同一 key 恒定，不同 key 几乎不可能撞车。
+func workBuddyStableMAC(key string, family workBuddyOSFamily) string {
+	ouis, ok := workBuddyMACOUIs[family]
+	if !ok || len(ouis) == 0 {
+		ouis = workBuddyMACOUIs[workBuddyOSWindows]
+	}
 	sum := sha256.Sum256([]byte("wb-mac:" + key))
-	b := sum[:6]
-	return fmt.Sprintf("%02x:%02x:%02x:%02x:%02x:%02x",
-		b[0]&0xfe|0x02, b[1], b[2], b[3], b[4], b[5])
+	oui := ouis[((int(sum[0])<<8)|int(sum[1]))%len(ouis)]
+	return fmt.Sprintf("%s:%02x:%02x:%02x", oui, sum[2], sum[3], sum[4]&0xfc)
 }
 
 // workBuddyProfileKey 是画像的去重键（除 UA 外的硬件特征组合）。
@@ -191,19 +206,21 @@ func (a *workBuddyFingerprintAllocator) workBuddyAssign(key string) workBuddyFin
 	webMachineID := workBuddyUUIDv5(workBuddyFingerprintNamespace,
 		fmt.Sprintf("wb-web-machine:%s#%d", key, salt))
 
-	// MAC：稳定派生 + 撞车换盐。
-	mac := workBuddyStableMAC(key)
-	macSalt := 0
-	for a.usedMAC[mac] && macSalt < workBuddyFingerprintMaxSalt {
-		macSalt++
-		mac = workBuddyStableMAC(fmt.Sprintf("%s#%d", key, macSalt))
-	}
-
 	// 画像由维度组合派生（见 workbuddy_fingerprint_dims.go）：
 	// 组合空间数万量级，账号再多也不会撞号，且每个组合都是自洽的真实设备。
+	// 先定画像再定 MAC：MAC 的厂商前缀必须与该画像的操作系统家族一致，
+	// 否则会出现「MacIntel 设备配 Intel 网卡 OUI」的破绽。
 	profile, profileSalt := workBuddyAssignUniqueProfile(context.Background(), a.accountID, key)
 	_ = profileSalt
 	gpu, disk, screen, cpuModel := workBuddyProfileExtras(profile)
+
+	// MAC：按画像家族取真实 OUI + 撞车换盐。
+	mac := workBuddyStableMAC(key, workBuddyOSFamilyOf(profile.OS))
+	macSalt := 0
+	for a.usedMAC[mac] && macSalt < workBuddyFingerprintMaxSalt {
+		macSalt++
+		mac = workBuddyStableMAC(fmt.Sprintf("%s#%d", key, macSalt), workBuddyOSFamilyOf(profile.OS))
+	}
 
 	a.usedMachine[machineID] = true
 	a.usedMAC[mac] = true
@@ -259,14 +276,59 @@ func workBuddyAccountMachineID(uid string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// workBuddyDerivedDeviceProfile 由账号 uid 稳定派生一台「像真实设备」的画像。
+// workBuddyProfileCache 缓存 uid → 已确定的画像。
+//
+// 画像一旦定下来就不该再变（变了对上游就是「换设备」），所以同一进程内
+// 只查一次登记表；后续请求直接命中缓存，不产生数据库往返。
+var workBuddyProfileCache sync.Map // map[string]workBuddyFingerprintProfile
+
+// workBuddyProfileForAccount 由账号 uid 确定性地派生一台「像真实设备」的画像。
 //
 // 运行在容器里的进程没有可用的硬件信息：os.Hostname() 恒为容器名（auto2api），
 // CPU/内存是宿主共享的，GPU/屏幕/磁盘根本不存在。直接上报这些值会让所有账号
 // 变成同一台「名为 auto2api 的 Linux 机器」，既不真实也不可用。
 //
-// 因此按 uid 稳定派生画像（与创建账号时的分配器同源），且只取 WorkBuddy
-// 桌面端真实存在的两个家族（Windows / macOS）——Linux 客户端不是官方形态。
+// 派生规则（与创建账号时的分配器同源）：
+//  1. 以 salt=0 派生画像；是 Linux 家族就换盐（桌面端只有 Windows / macOS）
+//  2. 查登记表：该硬件组合若已被别的账号占用，继续换盐
+//  3. 命中后登记，并写入进程内缓存
+//
+// accountID 为 0（无账号上下文）时跳过登记表，退化为纯派生。
+func workBuddyProfileForAccount(accountID int64, uid string) workBuddyFingerprintProfile {
+	if v, ok := workBuddyProfileCache.Load(uid); ok {
+		if p, ok := v.(workBuddyFingerprintProfile); ok {
+			return p
+		}
+	}
+	seed := "wb-device:" + uid
+	reg := workBuddyFingerprintRegistryOrNil()
+	ctx := context.Background()
+	chosen := workBuddyDeriveProfile(seed, 0)
+	chosenSalt := 0
+	for salt := 0; salt < workBuddyFingerprintMaxSalt; salt++ {
+		profile := workBuddyDeriveProfile(seed, salt)
+		if profile.OS == "Linux x86_64" {
+			continue
+		}
+		if reg != nil && accountID > 0 {
+			inUse, err := reg.ProfileKeyInUse(ctx, workBuddyProfileKey(profile), accountID)
+			if err == nil && inUse {
+				continue
+			}
+		}
+		chosen, chosenSalt = profile, salt
+		break
+	}
+	if accountID > 0 {
+		workBuddyRegisterFingerprint(ctx, accountID, chosen, uid, chosenSalt)
+	}
+	workBuddyProfileCache.Store(uid, chosen)
+	return chosen
+}
+
+// workBuddyDerivedDeviceProfile 是 workBuddyProfileForAccount 的无账号版本。
+//
+// 保留给没有账号上下文（也不该占用登记表）的调用方使用。
 func workBuddyDerivedDeviceProfile(uid string) (workBuddyFingerprintProfile, int) {
 	key := strings.TrimSpace(uid)
 	if key == "" {
@@ -307,17 +369,26 @@ func workBuddyRuntimeOS(osName string) string {
 // 其余维度（主机名 / OS / 版本 / CPU / 内存 / GPU / 磁盘 / 屏幕 / MAC / 时区 /
 // 语言 / 字体 / WebGL）全部来自按 uid 派生的画像，一台设备一套值，互不重复。
 func workBuddyFingerprintForAccount(uid string) workBuddyFingerprint {
+	return workBuddyFingerprintForAccountID(0, uid)
+}
+
+// workBuddyFingerprintForAccountID 同 workBuddyFingerprintForAccount，但带上
+// 账号 ID，从而参与「账号之间不撞号」的全局登记。
+//
+// 首次派生会查一次登记表：若该硬件组合已被别的账号占用，则换盐重派生
+// （与创建账号时的分配器同一套规则）。结果按 uid 进程内缓存，热路径不查库。
+func workBuddyFingerprintForAccountID(accountID int64, uid string) workBuddyFingerprint {
 	key := strings.TrimSpace(uid)
 	if key == "" {
 		key = "default"
 	}
-	profile, _ := workBuddyDerivedDeviceProfile(key)
+	profile := workBuddyProfileForAccount(accountID, key)
 	gpu, disk, screen, cpuModel := workBuddyProfileExtras(profile)
 	fp := workBuddyFingerprint{
 		UID:           uid,
 		MachineID:     workBuddyAccountMachineID(uid),
 		SessionID:     workBuddyUUIDv5(workBuddyFingerprintNamespace, "wb-session:"+uid),
-		MAC:           workBuddyStableMAC("wb-device:" + key),
+		MAC:           workBuddyStableMAC("wb-device:"+key, workBuddyOSFamilyOf(profile.OS)),
 		OS:            profile.OS,
 		Arch:          profile.Arch,
 		OSVersion:     profile.OSVersion,
@@ -414,7 +485,8 @@ func WorkBuddyFingerprintOf(account *Account) map[string]any {
 		"webgl_vendor":   fp.WebGLVendor,
 		"webgl_renderer": fp.WebGLRenderer,
 		"os_runtime":     workBuddyRuntimeOS(fp.OS),
-		"profile_source": "derived",
+		"profile_source": fmt.Sprintf("derived_v%d", workBuddyFingerprintVersion),
+		"fp_version":     workBuddyFingerprintVersion,
 		"persisted":      persisted,
 		"stale":          drift != "",
 		"stale_hint":     drift,

@@ -5,6 +5,21 @@ import (
 	"strings"
 )
 
+// workBuddyClientAppVersion 是 WorkBuddy 桌面客户端的当前版本。
+//
+// 必须与 UA 里的 WorkBuddy/<app> 段保持一致：指纹弹窗显示 5.5.6、
+// 请求头却写着 5.9.3，是最容易被上游看出伪造的矛盾点。
+const workBuddyClientAppVersion = "5.9.3"
+
+// workBuddyClientCLIVersion 是兜底用的 CLI 版本，正常应以站点配置 site.CLI 为准。
+const workBuddyClientCLIVersion = "2.165.0"
+
+// workBuddyFingerprintVersion 是画像派生算法的版本号。
+//
+// 画像由 uid 确定性派生、不落库，算法任何改动都会让全部账号的设备
+// 画像漂移。提升版本号时必须在 CHANGELOG 里注明「一次性漂移」。
+const workBuddyFingerprintVersion = 2
+
 // WorkBuddy 硬件画像的维度取值表。
 //
 // 画像不再是「若干个固定条目」，而是由各维度独立取值后组合：
@@ -39,6 +54,16 @@ type workBuddyCPUSpec struct {
 	// Screens / Disks 是该机型可选的屏幕与容量；为空表示用家族默认表。
 	Screens []string
 	Disks   []int
+	// MacForms 是这颗芯片在售的机型（主机名前缀 + 该机型的面板）。
+	// macOS 上「芯片—机型—屏幕」必须成套：M4 Pro 只存在于 MacBook Pro，
+	// Air 也不会出现 3456x2234 的 16 寸面板。
+	MacForms []workBuddyMacFormFactor
+}
+
+// workBuddyMacFormFactor 是一款 Apple 机型：主机名前缀与可选面板。
+type workBuddyMacFormFactor struct {
+	Host    string
+	Screens []string
 }
 
 // workBuddyMacVersions 是 macOS 的主要版本。
@@ -60,19 +85,56 @@ var workBuddyWindowsVersions = []string{
 // 核心数与内存取自官方配置表；内存为统一内存，GPU 共享。
 var workBuddyMacCPUs = []workBuddyCPUSpec{
 	{Model: "Apple M1", Cores: []int{8}, Memory: []int{8, 16}, GPU: []string{"Apple M1 / 共享内存"},
-		Screens: []string{"2560x1600"}, Disks: []int{256, 512, 1024, 2048}},
+		Disks: []int{256, 512, 1024, 2048},
+		MacForms: []workBuddyMacFormFactor{
+			{Host: "MacBook-Air", Screens: []string{"2560x1600"}},
+			{Host: "MacBook-Pro", Screens: []string{"2560x1600"}},
+		}},
 	{Model: "Apple M2", Cores: []int{8, 10}, Memory: []int{8, 16, 24}, GPU: []string{"Apple M2 / 共享内存"},
-		Screens: []string{"2560x1664", "2560x1600", "2880x1864"}, Disks: []int{256, 512, 1024, 2048}},
+		Disks: []int{256, 512, 1024, 2048},
+		MacForms: []workBuddyMacFormFactor{
+			{Host: "MacBook-Air", Screens: []string{"2560x1664"}},
+			{Host: "MacBook-Air", Screens: []string{"2880x1864"}},
+			{Host: "MacBook-Pro", Screens: []string{"2560x1600"}},
+		}},
 	{Model: "Apple M3", Cores: []int{8, 10}, Memory: []int{8, 16, 24}, GPU: []string{"Apple M3 / 共享内存"},
-		Screens: []string{"2560x1664", "2880x1864", "3024x1964"}, Disks: []int{512, 1024, 2048}},
+		Disks: []int{256, 512, 1024, 2048},
+		MacForms: []workBuddyMacFormFactor{
+			{Host: "MacBook-Air", Screens: []string{"2560x1664"}},
+			{Host: "MacBook-Air", Screens: []string{"2880x1864"}},
+			{Host: "MacBook-Pro", Screens: []string{"3024x1964"}},
+		}},
 	{Model: "Apple M3 Pro", Cores: []int{11, 12}, Memory: []int{18, 36}, GPU: []string{"Apple M3 Pro / 共享内存"},
-		Screens: []string{"3024x1964", "3456x2234"}, Disks: []int{512, 1024, 2048}},
+		Disks: []int{512, 1024, 2048},
+		MacForms: []workBuddyMacFormFactor{
+			{Host: "MacBook-Pro", Screens: []string{"3024x1964"}},
+			{Host: "MacBook-Pro", Screens: []string{"3456x2234"}},
+		}},
+	{Model: "Apple M3 Max", Cores: []int{14, 16}, Memory: []int{36, 64, 96, 128}, GPU: []string{"Apple M3 Max / 共享内存"},
+		Disks: []int{1024, 2048, 4096},
+		MacForms: []workBuddyMacFormFactor{
+			{Host: "MacBook-Pro", Screens: []string{"3024x1964"}},
+			{Host: "MacBook-Pro", Screens: []string{"3456x2234"}},
+		}},
 	{Model: "Apple M4", Cores: []int{8, 10}, Memory: []int{16, 24, 32}, GPU: []string{"Apple M4 / 共享内存"},
-		Screens: []string{"2560x1664", "3024x1964"}, Disks: []int{256, 512, 1024}},
-	{Model: "Apple M4 Pro", Cores: []int{12, 14}, Memory: []int{24, 48}, GPU: []string{"Apple M4 Pro / 共享内存"},
-		Screens: []string{"3024x1964", "3456x2234"}, Disks: []int{512, 1024, 2048}},
-	{Model: "Apple M4 Max", Cores: []int{14, 16}, Memory: []int{36, 64}, GPU: []string{"Apple M4 Max / 共享内存"},
-		Screens: []string{"3024x1964", "3456x2234"}, Disks: []int{1024, 2048, 4096}},
+		Disks: []int{256, 512, 1024},
+		MacForms: []workBuddyMacFormFactor{
+			{Host: "MacBook-Air", Screens: []string{"2560x1664"}},
+			{Host: "MacBook-Air", Screens: []string{"2880x1864"}},
+			{Host: "MacBook-Pro", Screens: []string{"3024x1964"}},
+		}},
+	{Model: "Apple M4 Pro", Cores: []int{12, 14}, Memory: []int{24, 48, 64}, GPU: []string{"Apple M4 Pro / 共享内存"},
+		Disks: []int{512, 1024, 2048},
+		MacForms: []workBuddyMacFormFactor{
+			{Host: "MacBook-Pro", Screens: []string{"3024x1964"}},
+			{Host: "MacBook-Pro", Screens: []string{"3456x2234"}},
+		}},
+	{Model: "Apple M4 Max", Cores: []int{14, 16}, Memory: []int{36, 64, 128}, GPU: []string{"Apple M4 Max / 共享内存"},
+		Disks: []int{1024, 2048, 4096},
+		MacForms: []workBuddyMacFormFactor{
+			{Host: "MacBook-Pro", Screens: []string{"3024x1964"}},
+			{Host: "MacBook-Pro", Screens: []string{"3456x2234"}},
+		}},
 }
 
 // workBuddyWindowsCPUs 是 Intel 12/13/14 代与 AMD Zen3/Zen4 的常见零售型号。
@@ -282,23 +344,19 @@ func workBuddyDeriveProfile(key string, salt int) workBuddyFingerprintProfile {
 	var cpus []workBuddyCPUSpec
 	var versions []string
 	var disks []int
-	var screens []string
 	switch family {
 	case workBuddyOSMac:
 		cpus = workBuddyMacCPUs
 		versions = workBuddyMacVersions
 		disks = workBuddyMacDisks
-		screens = workBuddyMacScreens
 	case workBuddyOSLinux:
 		cpus = workBuddyLinuxCPUs
 		versions = workBuddyLinuxVersions
 		disks = workBuddyWindowsDisks
-		screens = workBuddyWindowsScreens
 	default:
 		cpus = workBuddyWindowsCPUs
 		versions = workBuddyWindowsVersions
 		disks = workBuddyWindowsDisks
-		screens = workBuddyWindowsScreens
 	}
 
 	// 用 16 位整数取模：单字节只有 256 种取值，对 len=7 这类表会产生
@@ -308,20 +366,29 @@ func workBuddyDeriveProfile(key string, salt int) workBuddyFingerprintProfile {
 	memory := cpu.Memory[workBuddyPick16(h, 5, len(cpu.Memory))]
 	gpu := cpu.GPU[workBuddyPick16(h, 7, len(cpu.GPU))]
 	osVersion := versions[workBuddyPick16(h, 9, len(versions))]
-	// 屏幕与磁盘按机型绑定：CPU 条目自带候选时用它的，避免「M1 Air 配 16 寸屏」。
-	modelScreens, modelDisks := screens, disks
-	if len(cpu.Screens) > 0 {
-		modelScreens = cpu.Screens
-	}
+	// 磁盘按机型绑定：CPU 条目自带候选时用它的。
+	modelDisks := disks
 	if len(cpu.Disks) > 0 {
 		modelDisks = cpu.Disks
 	}
 	disk := modelDisks[workBuddyPick16(h, 11, len(modelDisks))]
-	screen := modelScreens[workBuddyPick16(h, 13, len(modelScreens))]
-	chrome := workBuddyChromeVersions[workBuddyPick16(h, 15, len(workBuddyChromeVersions))]
 
 	// 主机名按摘要程序化生成（DESKTOP-XXXXXXX / 用户机名），空间远大于表驱动维度。
-	hostname := workBuddyHostname(h, family)
+	// macOS 先选机型，再取该机型的面板——芯片、机型、屏幕必须成套。
+	var screen string
+	var hostname string
+	if family == workBuddyOSMac {
+		macHost, macScreen := workBuddyMacFormFor(h, cpu, 13)
+		hostname = workBuddyMacHostname(h, macHost)
+		screen = macScreen
+	} else {
+		// 屏幕跟着显卡档次走：核显配 1080p/2K，高端独显才配 4K。
+		// 「i9 + RTX 4080 配 1920x1080」是最容易被一眼识破的不合理组合。
+		screen = workBuddyScreenForGPU(h, gpu, 13)
+		hostname = workBuddyHostname(h, family, "")
+	}
+	chrome := workBuddyChromeVersions[workBuddyPick16(h, 15, len(workBuddyChromeVersions))]
+
 	timezone := workBuddyTimezones[workBuddyPick16(h, 17, len(workBuddyTimezones))]
 	locale := workBuddyLocales[workBuddyPick16(h, 19, len(workBuddyLocales))]
 	fontSet := workBuddyFontSetsFor(family)
@@ -342,7 +409,7 @@ func workBuddyDeriveProfile(key string, salt int) workBuddyFingerprintProfile {
 		Screen:        screen,
 		CPUModel:      cpu.Model,
 		OSVersion:     osVersion,
-		IDEVersion:    "5.5.6",
+		IDEVersion:    workBuddyClientAppVersion,
 	}
 	if family == workBuddyOSMac {
 		profile.OS = "MacIntel"
@@ -374,27 +441,42 @@ func workBuddyFingerprintCombinations() int {
 	return base * extra
 }
 
+// workBuddyMacFormFor 按摘要挑选一台与该芯片自洽的机型，并返回该机型的面板。
+func workBuddyMacFormFor(h []byte, cpu workBuddyCPUSpec, offset int) (host string, screen string) {
+	if len(cpu.MacForms) == 0 {
+		return "MacBook-Pro", "3024x1964"
+	}
+	form := cpu.MacForms[workBuddyPick16(h, offset, len(cpu.MacForms))]
+	return form.Host, form.Screens[workBuddyPick16(h, offset+1, len(form.Screens))]
+}
+
+// workBuddyMacHostname 由机型名生成 macOS 风格主机名。
+//
+// macOS 默认用机型名做主机名（"MacBook-Pro"），同网段重名时系统会自动追加
+// "-2"、"-3"。这里保留同样的形态：多数账号是裸机型名，少数带序号，既符合
+// 真实习惯，又不至于所有 Mac 账号撞成同一个名字。
+func workBuddyMacHostname(h []byte, base string) string {
+	if workBuddyPick16(h, 5, 3) != 0 {
+		return base
+	}
+	return base + "-" + itoa(2+workBuddyPick16(h, 7, 8))
+}
+
 // workBuddyHostname 由摘要生成一个稳定主机名，且必须符合该系统的命名习惯。
 //
 // Windows 是 "DESKTOP-" + 7 位大写字母数字；macOS 是用户机名（"MacBook-Pro"、
 // "xx-MacBook-Pro"）；Linux 是小写短名。Mac 上出现 DESKTOP-XXXXXXX 是最容易被
-// 一眼看穿的不真实之处。
-func workBuddyHostname(h []byte, family workBuddyOSFamily) string {
+// 一眼看穿的不真实之处。base 非空时用作 macOS 的机型名前缀。
+func workBuddyHostname(h []byte, family workBuddyOSFamily, base string) string {
 	const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	const lower = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 	switch family {
 	case workBuddyOSMac:
-		macNames := []string{"MacBook-Pro", "MacBook-Air", "mac-mini", "MacBook-Pro-2"}
-		base := macNames[workBuddyPick16(h, 2, len(macNames))]
-		if workBuddyPick16(h, 4, 3) == 0 {
-			buf := make([]byte, 5)
-			for i := range buf {
-				buf[i] = lower[(int(h[(6+i)%len(h)])+i*7)%len(lower)]
-			}
-			return string(buf) + "-" + base
+		if strings.TrimSpace(base) == "" {
+			base = "MacBook-Pro"
 		}
-		return base
+		return workBuddyMacHostname(h, base)
 	case workBuddyOSLinux:
 		buf := make([]byte, 9)
 		for i := range buf {
@@ -425,11 +507,13 @@ func workBuddyDimensionExtras(seed string, family workBuddyOSFamily) map[string]
 	fontSet := workBuddyFontSetsFor(family)
 	fonts := fontSet[workBuddyPick16(h, 21, len(fontSet))]
 	// WebGL 必须由该家族真实存在的芯片/显卡推导，不能用空值。
-	chip, gpu := "", ""
+	chip, gpu, host := "", "", ""
 	switch family {
 	case workBuddyOSMac:
 		spec := workBuddyMacCPUs[workBuddyPick16(h, 25, len(workBuddyMacCPUs))]
 		chip = spec.Model
+		// 主机名跟随机型，避免「MacBook-Air 装 M4 Max」这类矛盾。
+		host, _ = workBuddyMacFormFor(h, spec, 29)
 	case workBuddyOSLinux:
 		spec := workBuddyLinuxCPUs[workBuddyPick16(h, 25, len(workBuddyLinuxCPUs))]
 		gpu = spec.GPU[workBuddyPick16(h, 27, len(spec.GPU))]
@@ -439,7 +523,7 @@ func workBuddyDimensionExtras(seed string, family workBuddyOSFamily) map[string]
 	}
 	webgl := workBuddyWebGLFor(family, chip, gpu)
 	return map[string]any{
-		"hostname":       workBuddyHostname(h, family),
+		"hostname":       workBuddyHostname(h, family, host),
 		"timezone":       workBuddyTimezones[workBuddyPick16(h, 17, len(workBuddyTimezones))],
 		"locale":         workBuddyLocales[workBuddyPick16(h, 19, len(workBuddyLocales))],
 		"fonts":          fonts,
@@ -468,4 +552,36 @@ func workBuddyPick16(h []byte, offset, n int) int {
 	hi := int(h[(offset+1)%len(h)])
 	v := (hi<<8 | lo) ^ (offset * 0x9E37)
 	return v % n
+}
+
+// workBuddyOSFamilyOf 把画像里的 OS 名称反查成家族，供 MAC / 主机名等维度复用。
+func workBuddyOSFamilyOf(osName string) workBuddyOSFamily {
+	switch osName {
+	case "MacIntel":
+		return workBuddyOSMac
+	case "Linux x86_64":
+		return workBuddyOSLinux
+	default:
+		return workBuddyOSWindows
+	}
+}
+
+// workBuddyScreenForGPU 让屏幕分辨率与显卡档次相称。
+//
+// 基本原则：核显（UHD/Iris/Vega）配 1080p 或 2K，中端独显配 2K/带鱼屏，
+// 高端独显（4070 及以上）才配 2K/4K。「RTX 4080 配 1920x1080」这种组合
+// 虽然现实中存在，但作为伪造画像会拉高违和感，直接按档位收窄。
+func workBuddyScreenForGPU(h []byte, gpu string, offset int) string {
+	switch {
+	case strings.Contains(gpu, "UHD") || strings.Contains(gpu, "Iris") || strings.Contains(gpu, "Vega"):
+		pool := []string{"1920x1080", "2560x1440"}
+		return pool[workBuddyPick16(h, offset, len(pool))]
+	case strings.Contains(gpu, "4090") || strings.Contains(gpu, "4080") ||
+		strings.Contains(gpu, "4070") || strings.Contains(gpu, "7900"):
+		pool := []string{"2560x1440", "3440x1440", "3840x2160"}
+		return pool[workBuddyPick16(h, offset, len(pool))]
+	default:
+		pool := []string{"1920x1080", "2560x1440", "3440x1440", "3840x2160"}
+		return pool[workBuddyPick16(h, offset, len(pool))]
+	}
 }

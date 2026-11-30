@@ -142,7 +142,7 @@ func (a *Account) workBuddyFingerprint() workBuddyFingerprint {
 		return workBuddyFingerprint{}
 	}
 	uid := a.workBuddyUIDOf()
-	fp := workBuddyFingerprintForAccount(uid)
+	fp := workBuddyFingerprintForAccountID(a.ID, uid)
 	// UA 必须与账号所在站点一致（国内版与国际版的客户端串不同）
 	if site := workBuddySiteForPlatform(a.Platform); site != nil {
 		fp.UA = site.workBuddyCLIUserAgent()
@@ -184,4 +184,3 @@ func (a *Account) workBuddyFingerprintDrift() string {
 	return "stored fingerprint does not match the current per-account identity; " +
 		"the stored value is from an older release and is no longer used"
 }
-

@@ -506,11 +506,13 @@ func defaultWorkBuddyTestModel(account *Account) string {
 // 国内版仍走 /v2/chat/completions，不需要这一步。
 
 const (
-	workBuddyConsolePrefix      = "/console"
-	workBuddyConvCreatePath     = "/webchat/conversations"
-	workBuddyConsoleChatPath    = "/chat/completions"
-	workBuddyDesktopIDEVersion  = "5.5.6"
-	workBuddyDesktopCLIVersion  = "2.137.1"
+	workBuddyConsolePrefix   = "/console"
+	workBuddyConvCreatePath  = "/webchat/conversations"
+	workBuddyConsoleChatPath = "/chat/completions"
+	// 桌面端版本号以站点配置（workbuddy_site.go）为唯一来源：请求头 UA、
+	// 硬件指纹弹窗里的 IDE 版本必须同源，否则同一个客户端在两处报不同版本。
+	workBuddyDesktopIDEVersion  = "" // 运行时取 site.App
+	workBuddyDesktopCLIVersion  = "" // 运行时取 site.CLI
 	workBuddyOpenAISDKVersion   = "6.25.0"
 	workBuddyNodeRuntimeVersion = "v22.21.1"
 )
@@ -546,8 +548,15 @@ func applyWorkBuddyDesktopHeaders(account *Account, h http.Header) {
 	if isWorkBuddyAIVariant(account.Platform) {
 		appName = "workbuddy-ai"
 	}
-	clientUA := "WorkBuddy/" + workBuddyDesktopIDEVersion + " " + appName + "/" +
-		workBuddyDesktopIDEVersion + " CLI/" + workBuddyDesktopCLIVersion
+	// 版本号一律取站点配置：WorkBuddy 桌面端每个 API 上报的 app/cli 版本必须一致。
+	ide, cli := site.App, site.CLI
+	if ide == "" {
+		ide = workBuddyClientAppVersion
+	}
+	if cli == "" {
+		cli = workBuddyClientCLIVersion
+	}
+	clientUA := "WorkBuddy/" + ide + " " + appName + "/" + ide + " CLI/" + cli
 
 	uid := strings.TrimSpace(account.workBuddyUIDOf())
 	if uid == "" {

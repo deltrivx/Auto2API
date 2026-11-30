@@ -491,6 +491,12 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 			if cooldownMinutes <= 0 {
 				cooldownMinutes = 10
 			}
+			// WorkBuddy：401 多数是边缘网关/令牌缓存的瞬时拒绝，不是凭据死亡。
+			// token 缓存已被失效，下一次调度会走刷新后的 token；这里只给 1 分钟
+			// 冷却让账号快速回到池子里，避免单个 401 把整组账号打得 503。
+			if isWorkBuddyPlatform(authAccount.Platform) && cooldownMinutes > 1 {
+				cooldownMinutes = 1
+			}
 			until := time.Now().Add(time.Duration(cooldownMinutes) * time.Minute)
 			s.notifyAccountSchedulingBlocked(authAccount, until, "oauth_401")
 			if err := s.accountRepo.SetTempUnschedulable(ctx, authAccount.ID, until, msg); err != nil {

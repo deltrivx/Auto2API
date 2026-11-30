@@ -32,7 +32,7 @@ func workBuddyChatDomainProfile(account *Account, fp workBuddyFingerprint) workB
 		IDE:       "web-Agents",
 		IDEType:   "web-Agents",
 		UA:        fp.UA,
-		OS:        fp.OS,
+		OS:        workBuddyRuntimeOS(fp.OS),
 		OSVersion: fp.OSVersion,
 		Arch:      fp.Arch,
 	}

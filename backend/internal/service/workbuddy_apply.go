@@ -143,6 +143,10 @@ func (a *Account) workBuddyFingerprint() workBuddyFingerprint {
 	}
 	uid := a.workBuddyUIDOf()
 	fp := workBuddyFingerprintForAccount(uid)
+	// UA 必须与账号所在站点一致（国内版与国际版的客户端串不同）
+	if site := workBuddySiteForPlatform(a.Platform); site != nil {
+		fp.UA = site.workBuddyCLIUserAgent()
+	}
 
 	// 凭据里若存过同一 machine_id，沿用它的 session_id 保持不变。
 	if a.Credentials != nil {

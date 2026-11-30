@@ -164,7 +164,7 @@ func workBuddyReportDomainBatch(ctx context.Context, account *Account, domain wo
 			"mode":         "CLOUD",
 			"product":      "SaaS",
 			"userAgent":    profile.UA,
-			"os":           profile.OS,
+			"os":           workBuddyRuntimeOS(profile.OS),
 			"arch":         profile.Arch,
 			"osVersion":    profile.OSVersion,
 			"timezone":     fp.Timezone,

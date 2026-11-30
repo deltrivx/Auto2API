@@ -221,7 +221,7 @@ func (a *workBuddyFingerprintAllocator) workBuddyAssign(key string) workBuddyFin
 		Arch:          profile.Arch,
 		OSVersion:     profile.OSVersion,
 		CPUCores:      profile.CPUCores,
-		MemorySize:    profile.MemorySize,
+		MemorySize:    profile.MemorySize * 1024 * 1024 * 1024, // 统一按字节存储
 		UA:            profile.UA,
 		IDEVersion:    profile.IDEVersion,
 		GPU:           gpu,
@@ -259,33 +259,85 @@ func workBuddyAccountMachineID(uid string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// workBuddyDerivedDeviceProfile 由账号 uid 稳定派生一台「像真实设备」的画像。
+//
+// 运行在容器里的进程没有可用的硬件信息：os.Hostname() 恒为容器名（auto2api），
+// CPU/内存是宿主共享的，GPU/屏幕/磁盘根本不存在。直接上报这些值会让所有账号
+// 变成同一台「名为 auto2api 的 Linux 机器」，既不真实也不可用。
+//
+// 因此按 uid 稳定派生画像（与创建账号时的分配器同源），且只取 WorkBuddy
+// 桌面端真实存在的两个家族（Windows / macOS）——Linux 客户端不是官方形态。
+func workBuddyDerivedDeviceProfile(uid string) (workBuddyFingerprintProfile, int) {
+	key := strings.TrimSpace(uid)
+	if key == "" {
+		key = "default"
+	}
+	seed := "wb-device:" + key
+	for salt := 0; salt < workBuddyFingerprintMaxSalt; salt++ {
+		profile := workBuddyDeriveProfile(seed, salt)
+		if profile.OS != "Linux x86_64" {
+			return profile, salt
+		}
+	}
+	return workBuddyDeriveProfile(seed, 0), 0
+}
+
+// workBuddyRuntimeOS 把画像里的 OS 家族映射成 Event 上报所需的运行时名。
+//
+// WorkBuddy 桌面端是 Node/Electron 客户端，上报的 os 字段取 process.platform：
+// Windows 为 "win32"，macOS 为 "darwin"，而不是 "Win32"/"MacIntel"。
+func workBuddyRuntimeOS(osName string) string {
+	switch osName {
+	case "MacIntel":
+		return "darwin"
+	case "Win32":
+		return "win32"
+	case "Linux x86_64":
+		return "linux"
+	default:
+		return strings.ToLower(osName)
+	}
+}
+
 // workBuddyFingerprintForAccount 为单个账号生成指纹。
 //
 // 入口函数：uid 优先，退化为账号 ID。同一账号每次调用返回完全相同的值。
-// workBuddyFingerprintForAccount 返回与 magpie 对齐的身份。
 //
-// 不再按 uid 派生模拟硬件（Windows 机型 / 假 MAC / 字体 / WebGL / 屏幕），
-// 一律取本机真实值：machineId 是 magpie 同款哈希，其余字段来自主机。
-// sessionId 仍按 uid 稳定派生，保证同一账号的会话号不跳变。
+// machineId 仍是按账号派生的哈希（历史值，保持稳定，避免上游判定设备变更）；
+// 其余维度（主机名 / OS / 版本 / CPU / 内存 / GPU / 磁盘 / 屏幕 / MAC / 时区 /
+// 语言 / 字体 / WebGL）全部来自按 uid 派生的画像，一台设备一套值，互不重复。
 func workBuddyFingerprintForAccount(uid string) workBuddyFingerprint {
-	host := workBuddyHost()
+	key := strings.TrimSpace(uid)
+	if key == "" {
+		key = "default"
+	}
+	profile, _ := workBuddyDerivedDeviceProfile(key)
+	gpu, disk, screen, cpuModel := workBuddyProfileExtras(profile)
 	fp := workBuddyFingerprint{
-		UID:        uid,
-		MachineID:  workBuddyAccountMachineID(uid),
-		SessionID:  workBuddyUUIDv5(workBuddyFingerprintNamespace, "wb-session:"+uid),
-		OS:         host.OS,
-		Arch:       host.Arch,
-		OSVersion:  host.OSVersion,
-		CPUCores:   host.CPUCores,
-		MemorySize: int(host.MemorySize),
-		CPUModel:   host.CPUModel,
-		Hostname:   host.Hostname,
-		Timezone:   host.Timezone,
-		IDEVersion: "5.9.3",
+		UID:           uid,
+		MachineID:     workBuddyAccountMachineID(uid),
+		SessionID:     workBuddyUUIDv5(workBuddyFingerprintNamespace, "wb-session:"+uid),
+		MAC:           workBuddyStableMAC("wb-device:" + key),
+		OS:            profile.OS,
+		Arch:          profile.Arch,
+		OSVersion:     profile.OSVersion,
+		CPUCores:      profile.CPUCores,
+		MemorySize:    profile.MemorySize * 1024 * 1024 * 1024, // 上报口径是字节
+		CPUModel:      cpuModel,
+		GPU:           gpu,
+		Disk:          disk,
+		Screen:        screen,
+		Hostname:      profile.Hostname,
+		Timezone:      profile.Timezone,
+		Locale:        profile.Locale,
+		Fonts:         profile.Fonts,
+		WebGLVendor:   profile.WebGLVendor,
+		WebGLRenderer: profile.WebGLRenderer,
+		IDEVersion:    profile.IDEVersion,
 	}
 	// UA 用真实客户端那一串（与聊天请求同一个来源），而不是按 Chrome
 	// 版本号拼出来的假 UA；上报里的 userAgent 与请求头保持一致。
-	if site := workBuddySiteForPlatform("workbuddy_cn"); site != nil {
+	if site := workBuddySiteForPlatform(PlatformWorkBuddyCN); site != nil {
 		fp.UA = site.workBuddyCLIUserAgent()
 	}
 	// web / 小程序域各自一个 id，仍由 uid 稳定派生（上游按域分别记账）
@@ -308,9 +360,10 @@ var workBuddyUASuffixPattern = regexp.MustCompile(`Chrome/(\d+)\.0\.0\.0`)
 
 // WorkBuddyFingerprintOf 返回账号指纹的对外视图。
 //
-// 只输出「真实采集到的值」。旧版本在凭据里写过的模拟硬件（GPU / 屏幕 /
-// 磁盘 / 字体 / WebGL / 地区）**不再回显**：它们从未被发送给上游，展示出来
-// 只会让运维误以为这台机器真有 4070、2560×1440 的显示器。
+// 输出的是本账号这台「设备」的完整画像：由 uid 稳定派生，同一账号恒定，
+// 账号之间互不重复。主机名/OS/CPU/内存/GPU/磁盘/屏幕/MAC/时区/语言/字体/
+// WebGL 均来自画像（不再取容器主机的真实值——容器里所有账号会是同一台
+// 名为 auto2api 的 Linux 机器）。
 //
 // 三个字段用于表达状态：
 //   - persisted：凭据里是否存过指纹
@@ -340,7 +393,7 @@ func WorkBuddyFingerprintOf(account *Account) map[string]any {
 		"session_id":     fp.SessionID,
 		"mp_machine_id":  fp.MPMachineID,
 		"web_machine_id": fp.WebMachineID,
-		// 以下均为本机真实值（容器内即容器视角的那台机器）
+		// 以下为该账号这台设备的值（按 uid 派生，非容器主机视角）
 		"os":          fp.OS,
 		"arch":        fp.Arch,
 		"os_version":  fp.OSVersion,
@@ -351,16 +404,17 @@ func WorkBuddyFingerprintOf(account *Account) map[string]any {
 		"timezone":    fp.Timezone,
 		"ua":          fp.UA,
 		"ide_version": fp.IDEVersion,
-		// 以下字段从未被采集也不会上报：明确返回 nil，让前端显示「未采集」。
-		// 保留键名是为了不破坏既有前端契约。
-		"mac":            nil,
-		"gpu":            nil,
-		"disk":           nil,
-		"screen":         nil,
-		"locale":         nil,
-		"fonts":          nil,
-		"webgl_vendor":   nil,
-		"webgl_renderer": nil,
+		// 设备维度的完整画像：由 uid 稳定派生，一个账号一台设备。
+		"mac":            fp.MAC,
+		"gpu":            fp.GPU,
+		"disk":           fp.Disk,
+		"screen":         fp.Screen,
+		"locale":         fp.Locale,
+		"fonts":          fp.Fonts,
+		"webgl_vendor":   fp.WebGLVendor,
+		"webgl_renderer": fp.WebGLRenderer,
+		"os_runtime":     workBuddyRuntimeOS(fp.OS),
+		"profile_source": "derived",
 		"persisted":      persisted,
 		"stale":          drift != "",
 		"stale_hint":     drift,

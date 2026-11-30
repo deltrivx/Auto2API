@@ -238,6 +238,16 @@ func workBuddyUnauthorizedRequiresReauth(headers http.Header, responseBody []byt
 	if !gjson.ValidBytes(responseBody) {
 		return false
 	}
+	// 边缘网关（APISIX 等）返回的 {"message":"Unauthorized"} 没有业务码，
+	// 是链路层的拒绝：同一个 token 往往下一次就成功，不能当成凭据失效。
+	if gjson.GetBytes(responseBody, "code").Exists() == false &&
+		gjson.GetBytes(responseBody, "error.code").Exists() == false &&
+		gjson.GetBytes(responseBody, "data.code").Exists() == false {
+		msg := strings.ToLower(strings.TrimSpace(gjson.GetBytes(responseBody, "message").String()))
+		if msg == "unauthorized" || msg == "authorization required" || msg == "auth required" {
+			return false
+		}
+	}
 	for _, path := range []string{"code", "error", "error.code", "data.code"} {
 		switch strings.ToLower(strings.TrimSpace(gjson.GetBytes(responseBody, path).String())) {
 		case "4100403", "invalid_token", "access_token_invalid", "token_expired", "token_revoked", "token_invalidated":

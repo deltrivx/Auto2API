@@ -47,3 +47,22 @@ func TestTraeToolCallSetLateName(t *testing.T) {
 		t.Fatalf("id not upgraded from synthetic: %#v", calls[0])
 	}
 }
+
+// Trae 国际版按纯增量分片下发参数，每片与已累积内容无前缀关系，
+// 必须逐片追加，不能当成参数替换而清空。
+func TestTraeToolCallSetIncrementalArguments(t *testing.T) {
+	set := &traeToolCallSet{calls: map[string]*traeToolCallState{}}
+	set.merge([]traeToolCall{{ID: "call_intl", Index: 0, Name: "search_movie"}})
+	for _, frag := range []string{`{"keyword": "`, `流浪`, `地球`, `"`, `, "year": `, `2`, `0`, `2`, `3`, `}`} {
+		set.merge([]traeToolCall{{Index: 0, Arguments: frag}})
+	}
+	calls := set.list()
+	if len(calls) != 1 {
+		t.Fatalf("want 1 call, got %d", len(calls))
+	}
+	fn, _ := calls[0]["function"].(map[string]any)
+	if fn["arguments"] != `{"keyword": "流浪地球", "year": 2023}` {
+		t.Fatalf("incremental arguments broken: %#v", fn["arguments"])
+	}
+}
+

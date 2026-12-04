@@ -387,7 +387,10 @@ func (s *traeToolCallSet) merge(in []traeToolCall) []map[string]any {
 		if c.Name != "" && st.Name == "" {
 			st.Name = c.Name
 		}
-		// 参数可能整段重发，也可能只发新增片段：取增量部分
+		// 参数有两种上游形态：整段重发（新一轮以已累积内容为前缀）和
+		// 纯增量分片（每帧只带新增片段，与已累积内容无前缀关系）。
+		// 后者不能当成“参数被替换”，否则每来一片就把前面的内容清空，
+		// 最终只剩最后一帧（实测 Trae 国际版得到 "}"）。
 		delta := ""
 		switch {
 		case c.Arguments == "":
@@ -395,9 +398,8 @@ func (s *traeToolCallSet) merge(in []traeToolCall) []map[string]any {
 			delta = c.Arguments
 		case strings.HasPrefix(c.Arguments, st.Arguments):
 			delta = c.Arguments[len(st.Arguments):]
-		case !strings.HasPrefix(st.Arguments, c.Arguments):
+		default:
 			delta = c.Arguments
-			st.Arguments = ""
 		}
 		st.Arguments += delta
 		if st.Name == "" && delta == "" {
@@ -1144,3 +1146,4 @@ func firstTraeModelID(account *Account) string {
 	}
 	return ""
 }
+

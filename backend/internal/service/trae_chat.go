@@ -330,7 +330,12 @@ type traeToolCallState struct {
 	Index     int
 	Name      string
 	Arguments string
-	emitted   int
+	// realID 表示 ID 来自上游，而不是本地合成的 call_N。
+	realID bool
+	// nameEmitted 表示 function.name 已经下发给流式客户端。
+	// 名字可能在参数之后的帧才到达，不能只按 emitted 计数判断。
+	nameEmitted bool
+	emitted     int
 }
 
 // traeToolCallSet 按 id/index 归并同一个调用的多次增量。
@@ -346,22 +351,38 @@ func (s *traeToolCallSet) seen(id string) bool {
 }
 
 // merge 把一个事件里的增量并入，并返回需要下发给客户端的 delta 片段。
+//
+// 归并键不能只用 id：Trae 的首帧带 id+name，后续参数帧往往不带 id，
+// 只按 id 归并会拆成两个调用（有名字的无参数、有参数的无名字），
+// 非流式响应因此把 arguments 丢成 "{}"，流式客户端也拿不到完整调用。
+// 这里先按 id 匹配，再按 index 匹配，最后才新建。
 func (s *traeToolCallSet) merge(in []traeToolCall) []map[string]any {
 	parts := make([]map[string]any, 0, len(in))
 	for _, c := range in {
-		key := c.ID
-		if key == "" {
-			key = fmt.Sprintf("idx-%d", c.Index)
-		}
-		st, ok := s.calls[key]
-		if !ok {
-			s.seq++
-			st = &traeToolCallState{ID: c.ID, Index: c.Index}
+		st := s.find(c)
+		if st == nil {
+			key := ""
+			switch {
+			case c.ID != "":
+				key = "id-" + c.ID
+			default:
+				key = fmt.Sprintf("idx-%d", c.Index)
+			}
+			if _, exists := s.calls[key]; exists {
+				// 同 id 但尚无状态时不应发生；兜底用序号避免覆盖。
+				key = fmt.Sprintf("%s#%d", key, len(s.order))
+			}
+			st = &traeToolCallState{ID: c.ID, Index: c.Index, realID: c.ID != ""}
 			if st.ID == "" {
+				s.seq++
 				st.ID = fmt.Sprintf("call_%d", s.seq)
 			}
 			s.calls[key] = st
 			s.order = append(s.order, key)
+		}
+		if c.ID != "" && !st.realID {
+			st.ID = c.ID
+			st.realID = true
 		}
 		if c.Name != "" && st.Name == "" {
 			st.Name = c.Name
@@ -383,8 +404,9 @@ func (s *traeToolCallSet) merge(in []traeToolCall) []map[string]any {
 			continue
 		}
 		fn := map[string]any{"arguments": delta}
-		if st.Name != "" && st.emitted == 0 {
+		if st.Name != "" && !st.nameEmitted {
 			fn["name"] = st.Name
+			st.nameEmitted = true
 		}
 		item := map[string]any{
 			"index":    st.Index,
@@ -398,6 +420,23 @@ func (s *traeToolCallSet) merge(in []traeToolCall) []map[string]any {
 		parts = append(parts, item)
 	}
 	return parts
+}
+
+// find 按 id 或 index 找到已存在的调用状态。
+func (s *traeToolCallSet) find(c traeToolCall) *traeToolCallState {
+	if c.ID != "" {
+		for _, key := range s.order {
+			if st := s.calls[key]; st != nil && st.ID == c.ID && st.realID {
+				return st
+			}
+		}
+	}
+	for _, key := range s.order {
+		if st := s.calls[key]; st != nil && st.Index == c.Index {
+			return st
+		}
+	}
+	return nil
 }
 
 // list 返回累积完成的完整调用列表（非流式响应使用）。

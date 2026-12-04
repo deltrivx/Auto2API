@@ -348,6 +348,62 @@ func (s *adminServiceImpl) traeDevModelNames(ctx context.Context, input *CreateA
 	return out
 }
 
+// refreshTraeDerivedModelCredentials 依据 model_mapping 刷新派生凭据。
+//
+// 账号编辑页只提交 model_mapping（白名单/映射），但转发链路还要用
+// model_dev_names（payload 的 __dev 型号）与 model_functions（模型所属
+// function）。不同步刷新的话，新增模型会走 "模型名+__dev" 兜底并缺 function，
+// 上游回 param is invalid。拉取上游失败时保留原值，不阻断保存。
+func (s *adminServiceImpl) refreshTraeDerivedModelCredentials(ctx context.Context, account *Account) {
+	if account == nil || len(account.Credentials) == 0 {
+		return
+	}
+	rawMapping, ok := account.Credentials["model_mapping"].(map[string]any)
+	if !ok || len(rawMapping) == 0 {
+		return
+	}
+	wanted := make(map[string]struct{}, len(rawMapping))
+	for _, v := range rawMapping {
+		if name, ok := v.(string); ok && name != "" {
+			wanted[name] = struct{}{}
+		}
+	}
+	if len(wanted) == 0 {
+		return
+	}
+	site := traeSiteForPlatform(account.Platform)
+	if site == nil {
+		return
+	}
+	token := traeTokenOf(account.Credentials)
+	if token.Access == "" {
+		return
+	}
+	models, err := fetchTraeModels(ctx, site, token)
+	if err != nil || len(models) == 0 {
+		return
+	}
+	devNames := make(map[string]any, len(wanted))
+	functions := make(map[string]any, len(wanted))
+	for _, m := range models {
+		if _, ok := wanted[m.ID]; !ok {
+			continue
+		}
+		if m.DevModel != "" {
+			devNames[m.ID] = m.DevModel
+		}
+		if m.Function != "" {
+			functions[m.ID] = m.Function
+		}
+	}
+	if len(devNames) > 0 {
+		account.Credentials["model_dev_names"] = devNames
+	}
+	if len(functions) > 0 {
+		account.Credentials["model_functions"] = functions
+	}
+}
+
 // TraeAccountModels 返回账号当前可用的模型（供账号测试弹窗选择）。
 //
 // 直接问上游，不做本地目录；拉取失败返回空列表，前端会显示「无可用模型」，

@@ -4,6 +4,20 @@
 
 > 说明：v1.0.7 – v1.2.16 的条目缺失，此处从 v1.2.17 起重新按版本记录。
 
+## v1.2.53
+
+移除主界面的版本回退能力，补齐 Trae 账号模型配置，并让 Release 说明自动生成。
+
+- 前端：删除版本弹窗中的“版本回退”入口、面板、手动回退命令；同步移除回退相关
+  文案与过渡样式
+- 后端：删除 `Rollback` / `ListRollbackVersions` / `RollbackToVersion` 服务与
+  `GET /admin/system/rollback-versions`、`POST /admin/system/rollback` 接口，
+  权限目录与配置注释同步收敛
+- Trae 账号编辑补齐模型限制：白名单 / 映射区可用，模型清单来自上游目录，
+  保存 `model_mapping` 时按最新目录刷新 `model_dev_names` 与 `model_functions`
+- Release 说明改为按 Conventional Commits 自动归类生成（CHANGELOG 条目缺失时
+  不再输出占位句），仓库版本标签发布即带可读更新日志
+
 ## v1.2.43
 
 移除腾讯 Marvis 平台接入，只保留 WorkBuddy（国内 / 国际）与 Trae（国内 / 国际）

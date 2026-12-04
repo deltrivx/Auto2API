@@ -864,7 +864,7 @@ idempotency:
   observe_only: true
   # 关键写接口幂等记录 TTL（秒）
   default_ttl_seconds: 86400
-  # 系统操作接口（update/rollback/restart）幂等记录 TTL（秒）
+  # 系统操作接口（update/restart）幂等记录 TTL（秒）
   system_operation_ttl_seconds: 3600
   # processing 锁超时（秒）
   processing_timeout_seconds: 30

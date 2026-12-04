@@ -877,7 +877,7 @@
       <!-- OAuth 模型区域：OAuth 类型没有 apikey 容器，需要独立的模型映射区块。
            WorkBuddy 同样是 OAuth 账号，模型清单由账号凭据的 model_mapping 提供。 -->
       <div
-        v-if="(account.platform === 'openai' || isWorkBuddyAccount) && account.type === 'oauth'"
+        v-if="(account.platform === 'openai' || isWorkBuddyAccount || isTraeAccount) && account.type === 'oauth'"
         class="border-t border-gray-200 pt-4 dark:border-dark-600"
         :data-testid="account.platform === 'grok' ? 'grok-model-settings' : undefined"
       >
@@ -3669,6 +3669,12 @@ const isWorkBuddyAccount = computed(
     props.account?.platform === 'workbuddy_cn' ||
     props.account?.platform === 'workbuddy_intl'
 )
+/** 当前账号是否为 Trae 两个站点之一（模型限制逻辑与 WorkBuddy 一致）。 */
+const isTraeAccount = computed(
+  () =>
+    props.account?.platform === 'trae_cn' ||
+    props.account?.platform === 'trae_intl'
+)
 const isCNApiKeyAccount = computed(
   () => props.account?.type === 'apikey' && isMultiProtocolApiKeyPlatform(props.account.platform)
 )
@@ -4872,7 +4878,9 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   // 账号不可达，之前把这一段放错位置所以界面上一直是 0 个模型。
   if (
     (newAccount.platform === 'workbuddy_cn' ||
-      newAccount.platform === 'workbuddy_intl') &&
+      newAccount.platform === 'workbuddy_intl' ||
+      newAccount.platform === 'trae_cn' ||
+      newAccount.platform === 'trae_intl') &&
     newAccount.type === 'oauth' &&
     newAccount.credentials
   ) {
@@ -5045,7 +5053,9 @@ const syncFormFromAccount = (newAccount: Account | null) => {
       (newAccount.platform === 'openai' ||
         newAccount.platform === 'grok' ||
         newAccount.platform === 'workbuddy_cn' ||
-        newAccount.platform === 'workbuddy_intl') &&
+        newAccount.platform === 'workbuddy_intl' ||
+        newAccount.platform === 'trae_cn' ||
+        newAccount.platform === 'trae_intl') &&
       newAccount.credentials
     ) {
       const oauthCredentials = newAccount.credentials as Record<string, unknown>
@@ -6008,7 +6018,8 @@ const handleSubmit = async () => {
     if (
       (props.account.platform === 'openai' ||
         props.account.platform === 'grok' ||
-        isWorkBuddyAccount.value) &&
+        isWorkBuddyAccount.value ||
+        isTraeAccount.value) &&
       props.account.type === 'oauth'
     ) {
       const currentCredentials = isSparkShadow.value

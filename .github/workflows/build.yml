@@ -112,6 +112,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          # 生成更新日志需要完整提交历史与历史标签。
+          fetch-depth: 0
 
       - name: Download artifact
         uses: actions/download-artifact@v5
@@ -126,21 +129,72 @@ jobs:
       - name: Extract release notes
         id: notes
         run: |
+          set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
-          # 从 CHANGELOG.md 截取 "## <tag>" 到下一个 "## " 之间的内容。
-          # 找不到时回退到一句占位说明，避免发布出空描述。
+          # 优先使用 CHANGELOG.md 中该版本的手写条目。
           awk -v tag="## ${TAG}" '
             $0 == tag { found = 1; next }
             found && /^## / { exit }
             found { print }
-          ' CHANGELOG.md > release_notes.md
+          ' CHANGELOG.md > release_notes.md || true
+
           if [ ! -s release_notes.md ]; then
+            # 没有手写条目时，按 Conventional Commits 归类上一版本以来的提交，
+            # 生成可读的更新日志，而不是一句占位说明。
+            PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null \
+              || git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+            if [ -n "${PREV_TAG}" ]; then
+              RANGE="${PREV_TAG}..HEAD"
+            else
+              # 没有历史标签时，从首个提交算起，避免把整段历史漏掉。
+              RANGE="$(git rev-list --max-parents=0 HEAD | tail -n 1)..HEAD"
+            fi
+
+            notes_section() {
+              local title="$1"; shift
+              local pattern="$1"; shift
+              local lines
+              lines="$(git log --no-merges --pretty=format:'%s' "${RANGE}" \
+                | grep -Ei "${pattern}" || true)"
+              if [ -n "${lines}" ]; then
+                echo "### ${title}"
+                echo
+                echo "${lines}" | sed -E 's/^[a-z]+(\([^)]*\))?!?:[[:space:]]*/- /' | sort -u
+                echo
+              fi
+            }
+
             {
               echo "## ${TAG}"
               echo
-              echo "本次发布的内容请见仓库提交记录。"
+              if [ -n "${PREV_TAG}" ]; then
+                echo "对比基线：\`${PREV_TAG}\` → \`${TAG}\`"
+              else
+                echo "首个版本发布"
+              fi
+              echo
+              notes_section "新功能" '^feat(\([^)]*\))?!?:'
+              notes_section "修复" '^fix(\([^)]*\))?!?:'
+              notes_section "性能优化" '^perf(\([^)]*\))?!?:'
+              notes_section "重构与维护" '^(refactor|build|ci|chore|test)(\([^)]*\))?!?:'
+              notes_section "文档" '^docs(\([^)]*\))?!?:'
+
+              # 未遵循 Conventional Commits 的提交也不能漏掉。
+              others="$(git log --no-merges --pretty=format:'%s' "${RANGE}" \
+                | grep -Eiv '^(feat|fix|perf|refactor|build|ci|chore|test|docs)(\([^)]*\))?!?:' || true)"
+              if [ -n "${others}" ]; then
+                echo "### 其他改动"
+                echo
+                echo "${others}" | sed -E 's/^/- /' | sort -u
+                echo
+              fi
+
+              echo "---"
+              echo
+              echo "镜像：\`ghcr.io/deltrivx/auto2api:${TAG#v}\`"
             } > release_notes.md
           fi
+
           cat release_notes.md
 
       - name: Publish release

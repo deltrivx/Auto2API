@@ -247,9 +247,9 @@ const canSyncUpstream = computed(() => {
 const remoteModels = ref<{ value: string; label: string }[]>([])
 
 // 这些平台的模型清单来自后端账号目录（不是本地静态表）：
-// WorkBuddy 由 /v3/config 下发。
+// WorkBuddy 由 /v3/config 下发；Trae 由上游 /api/ide/v1/get_detail_param 下发。
 // 走远程目录才能让「同步最新支持模型」与「清除所有模型」真正有数据可操作。
-const REMOTE_CATALOG_PLATFORMS = ['workbuddy_cn', 'workbuddy_intl']
+const REMOTE_CATALOG_PLATFORMS = ['workbuddy_cn', 'workbuddy_intl', 'trae_cn', 'trae_intl']
 const usesRemoteCatalog = computed(
   () =>
     !!props.accountId &&

@@ -711,21 +711,20 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* 弹窗固定在版本号下方（原有位置），宽高统一。
-   所有面板（初始/回退/更新）共用同一尺寸，切换时不再发生任何
-   视觉上的大小或位置变化；内容过长的面板在自己的区域内滚动。 */
+/* 弹窗固定在版本号下方（原有位置），宽度固定、高度随内容自适应，
+   避免内容较少时底部出现大面积留白；内容过长时整窗不超过 80vh，
+   超出部分在内容区内部滚动。 */
 .version-modal {
   position: absolute;
   left: 0;
   top: 100%;
   margin-top: 0.5rem;
   width: 16rem;
-  height: 24rem;
+  height: auto;
   max-height: 80vh;
 }
 
-/* 内容区独立滚动：面板切换不改变弹窗尺寸，
-   过长内容（回退版本列表、更新日志）在这里滚动。 */
+/* 内容区独立滚动：内容超出 max-height 时才滚动。 */
 .version-modal-body {
   flex: 1 1 auto;
   min-height: 0;

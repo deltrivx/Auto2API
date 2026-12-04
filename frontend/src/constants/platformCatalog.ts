@@ -85,9 +85,15 @@ export function isKnownPlatform(platform: string | null | undefined): boolean {
   return !!getPlatformSpec(platform)
 }
 
-/** 与后端 buildUpstreamModelsRequest 支持的平台保持一致。 */
+/** Trae 两个站点未登记在平台清单里，但模型目录可由后端按账号实时拉取。 */
+const ACCOUNT_UPSTREAM_SYNC_PLATFORMS = ['trae_cn', 'trae_intl']
+
+/** 与后端 SyncUpstreamModels 支持的平台保持一致。 */
 export function supportsUpstreamModelSync(platform: string | null | undefined): boolean {
-  const spec = getPlatformSpec(platform?.trim().toLowerCase())
+  const id = platform?.trim().toLowerCase()
+  if (!id) return false
+  if (ACCOUNT_UPSTREAM_SYNC_PLATFORMS.includes(id)) return true
+  const spec = getPlatformSpec(id)
   if (!spec) return false
   return !!spec.multi_protocol || ['anthropic', 'openai', 'gemini', 'antigravity', 'grok'].includes(spec.id)
 }

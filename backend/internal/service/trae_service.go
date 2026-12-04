@@ -404,6 +404,41 @@ func (s *adminServiceImpl) refreshTraeDerivedModelCredentials(ctx context.Contex
 	}
 }
 
+// SyncTraeUpstreamModels 实时拉取 Trae 上游模型目录，供账号编辑页
+// 「同步上游支持的模型」使用。
+//
+// 与 WorkBuddy 的同步一致：不复用任何内置清单，直接读上游当前下发的模型，
+// 避免把已下线的模型并入白名单。返回的 metadata 带上游给的上下文与
+// 最大输出，供前端展示与后续模型能力判断使用。
+func (s *AccountTestService) SyncTraeUpstreamModels(ctx context.Context, account *Account) (*UpstreamModelCatalog, error) {
+	site, token, err := traeAccountContext(account)
+	if err != nil {
+		return nil, err
+	}
+	models, err := fetchTraeModels(ctx, site, token)
+	if err != nil {
+		return nil, err
+	}
+	catalog := &UpstreamModelCatalog{
+		Models:          make([]string, 0, len(models)),
+		Metadata:        make(map[string]UpstreamModelMetadata, len(models)),
+		DiscoverySource: "trae_upstream",
+	}
+	for _, m := range models {
+		catalog.Models = append(catalog.Models, m.ID)
+		meta := UpstreamModelMetadata{ID: m.ID, DisplayName: m.Name}
+		if m.Context > 0 {
+			meta.ContextWindow = int64(m.Context)
+			meta.MaxContextWindow = int64(m.Context)
+		}
+		if m.MaxOutput > 0 {
+			meta.MaxOutputTokens = int64(m.MaxOutput)
+		}
+		catalog.Metadata[m.ID] = meta
+	}
+	return catalog, nil
+}
+
 // TraeAccountModels 返回账号当前可用的模型（供账号测试弹窗选择）。
 //
 // 直接问上游，不做本地目录；拉取失败返回空列表，前端会显示「无可用模型」，

@@ -2779,6 +2779,11 @@ func (h *AccountHandler) SyncUpstreamModels(c *gin.Context) {
 		return
 	}
 
+	if h.accountTestService == nil {
+		response.InternalError(c, "Account test service is not configured")
+		return
+	}
+
 	// WorkBuddy 的可用模型由上游 /v3/config 实时下发，随套餐与灰度变化。
 	// 这里走真实拉取：内置目录会包含已下线模型，选中后调用时才失败。
 	if service.IsWorkBuddyAccount(account) {
@@ -2792,8 +2797,16 @@ func (h *AccountHandler) SyncUpstreamModels(c *gin.Context) {
 		return
 	}
 
-	if h.accountTestService == nil {
-		response.InternalError(c, "Account test service is not configured")
+	// Trae 两个站点的模型目录同样由上游按账号下发（get_detail_param），
+	// 没有可用的内置目录，必须实时拉取。
+	if service.IsTraePlatform(account.Platform) {
+		catalog, syncErr := h.accountTestService.SyncTraeUpstreamModels(c.Request.Context(), account)
+		if syncErr != nil {
+			slog.Warn("trae_sync_upstream_models_failed", "account_id", accountID, "error", syncErr)
+			response.Error(c, http.StatusBadGateway, "拉取 Trae 上游模型失败: "+syncErr.Error())
+			return
+		}
+		response.Success(c, catalog)
 		return
 	}
 

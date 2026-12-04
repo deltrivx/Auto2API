@@ -2649,9 +2649,19 @@ func (h *AccountHandler) respondAvailableModels(c *gin.Context, account *service
 		return
 	}
 
-	// Trae：模型目录由上游按账号下发，这里实时问一次（不落内置清单）。
+	// Trae：模型目录由上游按账号下发，读 accounts.extra 的落库缓存；
+	// 缓存为空（新导入或从未同步过）时现场拉一次并写回缓存。
 	if service.IsTraePlatform(account.Platform) {
-		response.Success(c, service.TraeAccountModels(c.Request.Context(), account))
+		models := service.TraeAccountModels(c.Request.Context(), account)
+		if len(models) == 0 && h.accountTestService != nil {
+			if _, err := h.accountTestService.SyncTraeUpstreamModels(c.Request.Context(), account); err != nil {
+				slog.Warn("trae_available_models_live_sync_failed",
+					"account_id", account.ID, "error", err)
+			} else {
+				models = service.TraeAccountModels(c.Request.Context(), account)
+			}
+		}
+		response.Success(c, models)
 		return
 	}
 

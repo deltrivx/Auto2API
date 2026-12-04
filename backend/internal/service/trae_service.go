@@ -4,9 +4,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 )
+
+// traeModelsCacheExtraKey 是 Trae 上游模型目录在 accounts.extra 里的落库键。
+//
+// 与 WorkBuddy 的 workbuddy_models_cache 对齐：编辑页的模型列表（GET /models）
+// 读这份缓存，「同步上游支持的模型」负责写。不落内置清单，避免呈现已下线模型。
+const traeModelsCacheExtraKey = "trae_models_cache"
+
+// TraeAccountModel 是账号可用模型列表的一项（供测试弹窗与白名单选择）。
+type TraeAccountModel struct {
+	ID              string `json:"id"`
+	Object          string `json:"object"`
+	Type            string `json:"type"`
+	DisplayName     string `json:"display_name"`
+	ContextWindow   int64  `json:"context_window,omitempty"`
+	MaxOutputTokens int64  `json:"max_output_tokens,omitempty"`
+}
 
 // Trae 登录服务的对外接口（管理端直接调用）。
 //
@@ -436,32 +453,124 @@ func (s *AccountTestService) SyncTraeUpstreamModels(ctx context.Context, account
 		}
 		catalog.Metadata[m.ID] = meta
 	}
+	if s.accountRepo != nil && account != nil && account.ID > 0 {
+		if persistErr := s.persistTraeModels(ctx, account, models); persistErr != nil {
+			slog.Warn("trae_models_cache_persist_failed",
+				"account_id", account.ID, "error", persistErr)
+		}
+	}
 	return catalog, nil
 }
 
-// TraeAccountModels 返回账号当前可用的模型（供账号测试弹窗选择）。
+// persistTraeModels 把实时拉到的模型目录写入 accounts.extra 并更新内存副本。
 //
-// 直接问上游，不做本地目录；拉取失败返回空列表，前端会显示「无可用模型」，
-// 而不是给出一份可能已过期的内置清单。
-func TraeAccountModels(ctx context.Context, account *Account) []map[string]any {
-	site, token, err := traeAccountContext(account)
-	if err != nil {
-		return nil
+// 只缓存目录，不改 credentials.model_mapping——那是用户的选择，
+// 由用户在编辑页确认后保存；保存链路会按最新目录刷新 model_dev_names /
+// model_functions 这两个派生字段。
+func (s *AccountTestService) persistTraeModels(ctx context.Context, account *Account, models []traeModel) error {
+	payload := TraeModelsCacheExtra(models, time.Now())
+	if err := s.accountRepo.UpdateExtra(ctx, account.ID, map[string]any{traeModelsCacheExtraKey: payload}); err != nil {
+		return err
 	}
-	models, err := fetchTraeModels(ctx, site, token)
-	if err != nil || len(models) == 0 {
-		return nil
+	extra := make(map[string]any, len(account.Extra)+1)
+	for k, v := range account.Extra {
+		extra[k] = v
 	}
-	out := make([]map[string]any, 0, len(models))
+	extra[traeModelsCacheExtraKey] = payload
+	account.Extra = extra
+	return nil
+}
+
+// TraeModelsCacheExtra 构造 trae_models_cache 的落库结构。
+func TraeModelsCacheExtra(models []traeModel, fetchedAt time.Time) map[string]any {
+	list := make([]any, 0, len(models))
 	for _, m := range models {
-		out = append(out, map[string]any{
+		item := map[string]any{
 			"id":           m.ID,
-			"object":       "model",
-			"type":         "model",
 			"display_name": m.Name,
+		}
+		if m.Context > 0 {
+			item["context_window"] = m.Context
+		}
+		if m.MaxOutput > 0 {
+			item["max_output_tokens"] = m.MaxOutput
+		}
+		list = append(list, item)
+	}
+	return map[string]any{
+		"models":     list,
+		"updated_at": fetchedAt.UTC().Format(time.RFC3339),
+		"source":     "trae_upstream",
+	}
+}
+
+// TraeCachedModels 从账号 extra 读取上游目录缓存（权威数据源）。
+func TraeCachedModels(account *Account) []TraeAccountModel {
+	if account == nil || account.Extra == nil {
+		return nil
+	}
+	payload, ok := account.Extra[traeModelsCacheExtraKey].(map[string]any)
+	if !ok {
+		return nil
+	}
+	rawList, ok := payload["models"].([]any)
+	if !ok || len(rawList) == 0 {
+		return nil
+	}
+	out := make([]TraeAccountModel, 0, len(rawList))
+	for _, raw := range rawList {
+		item, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		id := traeCacheString(item["id"])
+		if id == "" {
+			continue
+		}
+		name := traeCacheString(item["display_name"])
+		if name == "" {
+			name = id
+		}
+		out = append(out, TraeAccountModel{
+			ID:              id,
+			Object:          "model",
+			Type:            "model",
+			DisplayName:     name,
+			ContextWindow:   traeCacheInt64(item["context_window"]),
+			MaxOutputTokens: traeCacheInt64(item["max_output_tokens"]),
 		})
 	}
 	return out
+}
+
+func traeCacheString(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+// traeCacheInt64 兼容 JSONB 反序列化后的 float64 与手写的 int。
+func traeCacheInt64(v any) int64 {
+	switch n := v.(type) {
+	case float64:
+		return int64(n)
+	case int64:
+		return n
+	case int:
+		return int64(n)
+	default:
+		return 0
+	}
+}
+
+// TraeAccountModels 返回账号当前可用的模型（编辑页列表与测试弹窗）。
+//
+// 优先读 trae_models_cache；缓存为空（新导入或从未同步过）时返回空列表，
+// 由调用方触发一次实时同步并写回缓存。不再每次请求都实时打上游：
+// 这样「同步最新支持的模型」= 重置为缓存快照，「同步上游支持的模型」= 实时
+// 拉取并刷新缓存，两者数据源分离，与 WorkBuddy 的行为一致。
+func TraeAccountModels(ctx context.Context, account *Account) []TraeAccountModel {
+	_ = ctx
+	return TraeCachedModels(account)
 }
 
 // TraeCreditsSnapshot 读取账号额度（原生单位），供积分明细接口使用。

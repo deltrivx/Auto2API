@@ -382,7 +382,7 @@ const handleEnter = () => {
 // 与「同步上游支持的模型」的分工：
 //   · 本按钮 = 覆盖。丢掉旧选择，改为当前可用集合，用来清理已下线模型。
 //   · 同步上游 = 增量。只把上游新增的模型并入，保留用户已有选择。
-// 两者都读同一份官方目录（/v3/config 缓存），语义不同。
+// 本按钮读账号的落库缓存；同步上游会实时刷新缓存，随后列表跟着重新加载。
 const fillRelated = () => {
   const next = availableOptions.value.map(o => o.value)
   if (next.length === 0) return
@@ -461,6 +461,8 @@ const syncUpstreamModels = async () => {
       isSyncingUpstream.value = false
       if (accountId) {
         emit('upstream-sync-finished')
+        // 上游目录已被后端刷新到缓存，重新拉一次让「最新支持的模型」同步更新。
+        void loadRemoteModels()
       }
     }
   }

@@ -108,6 +108,15 @@ func (s *AccountTestService) syncTraeChannelCatalog(ctx context.Context, channel
 		latest[id] = m
 	}
 
+	// 先探测一次实际可用性：目录是「上游支持哪些」，账号能不能调要靠探测。
+	// 本次同步落库的必须是「当前实际能用」的集合，否则模型广场会列出调用
+	// 必失败的模型（实测 glm-5.4 / kimi-k3.1-pro 在目录里却一律 502）。
+	catalog := make([]string, 0, len(latest))
+	for id := range latest {
+		catalog = append(catalog, id)
+	}
+	s.ProbeTraeChannelModels(ctx, platform, accounts, catalog)
+
 	// 逐账号对齐，并统计相对原有映射的变化（以第一个成功账号为基准代表该渠道）。
 	var baseline map[string]bool
 	for i := range accounts {
@@ -130,13 +139,15 @@ func (s *AccountTestService) syncTraeChannelCatalog(ctx context.Context, channel
 	if baseline == nil {
 		return change
 	}
+	// 变化集按**实际可用**口径统计：用户关心的是「哪些模型现在能用了 /
+	// 不能用了」，而不是上游目录增减了什么。
 	for id := range latest {
-		if !baseline[id] {
+		if !baseline[id] && TraeModelAvailable(platform, id) {
 			change.Added = append(change.Added, id)
 		}
 	}
 	for id := range baseline {
-		if _, ok := latest[id]; !ok {
+		if _, ok := latest[id]; !ok || !TraeModelAvailable(platform, id) {
 			change.Removed = append(change.Removed, id)
 		}
 	}
@@ -171,10 +182,19 @@ func (s *AccountTestService) applyTraeLatestModels(ctx context.Context, account 
 		account.Credentials = map[string]any{}
 	}
 
-	mapping := make(map[string]any, len(latest))
-	devNames := make(map[string]any, len(latest))
-	functions := make(map[string]any, len(latest))
+	// 只写「当前实际能用」的模型。上游目录带的是「支持哪些」，账号能不能调
+	// 要靠探测；写进 model_mapping 的必须是真的能发出去的模型。
+	usable := make(map[string]traeModel, len(latest))
 	for id, m := range latest {
+		if !TraeModelProbed(account.Platform, id) || TraeModelAvailable(account.Platform, id) {
+			usable[id] = m
+		}
+	}
+
+	mapping := make(map[string]any, len(usable))
+	devNames := make(map[string]any, len(usable))
+	functions := make(map[string]any, len(usable))
+	for id, m := range usable {
 		mapping[id] = id
 		if m.DevModel != "" {
 			devNames[id] = m.DevModel
@@ -187,7 +207,8 @@ func (s *AccountTestService) applyTraeLatestModels(ctx context.Context, account 
 	account.Credentials["model_dev_names"] = devNames
 	account.Credentials["model_functions"] = functions
 
-	// 同步刷新 extra 里的目录缓存，让「同步最新支持模型」读到的也是最新。
+	// extra 里的目录缓存保留**上游支持的全部模型**——「同步上游支持的模型」
+	// 要的就是这个全集；「同步最新支持模型」与模型广场读的是探测后的可用集合。
 	models := make([]traeModel, 0, len(latest))
 	for _, m := range latest {
 		models = append(models, m)
@@ -206,3 +227,4 @@ func (s *AccountTestService) SyncTraeChannelModels(ctx context.Context, channelI
 
 // traeCatalogSyncInterval 是渠道级自动同步的间隔。
 const traeCatalogSyncInterval = 6 * time.Hour
+

@@ -226,7 +226,8 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		// 模型（Trae 的「the model X is not available to this account」）。这里以
 		// 分组内可调度账号的 model_mapping 并集为准，让广场只展示真能调用的模型。
 		// 取不到任何账号（分组未绑账号）时保留渠道声明，避免空分组被误判成无模型。
-		// nil = 分组没绑账号，保留渠道声明；空 map = 绑了但全部不可调度，清空。
+		// 空 map = 该分组没有可调度账号（没绑账号，或绑了但全部不可调度），
+		// 清空模型——列出来也全都调不通。
 		if allowed := s.groupUsableModels(ctx, gid); allowed != nil {
 			kept := pg.Models[:0]
 			for j := range pg.Models {
@@ -463,11 +464,14 @@ func (s *ModelPlazaService) lookupOfficialPricing(ctx context.Context, modelName
 func (s *ModelPlazaService) groupUsableModels(ctx context.Context, groupID int64) map[string]bool {
 	// 用 ListAllWithFilters（status 传空 = 不过滤状态）而不是
 	// ListSchedulableByGroupID / ListByGroup：后两者都写死 status=active，
-	// 账号被禁用后返回空，与「分组没绑账号」无法区分。前者是明确的不可用
-	// （应清空模型），后者保留渠道声明仍有参考价值（管理员还没配账号）。
+	// 账号被禁用后返回空，与「分组没绑账号」无法区分。
+	//
+	// 分组没有账号时也返回空集合（而非 nil）：模型广场要展示的是「当前实际能用」
+	// 的模型，一个账号都没有的分组列出来的模型全都调不通（实测 Trae 国际版账号
+	// 被删后广场仍显示 70 个）。
 	accounts, err := s.accountRepo.ListAllWithFilters(ctx, "", "", "", "", groupID, "")
 	if err != nil || len(accounts) == 0 {
-		return nil
+		return map[string]bool{}
 	}
 	allowed := make(map[string]bool, 128)
 	for i := range accounts {
@@ -500,6 +504,7 @@ func mappingKeysOf(creds map[string]any) map[string]bool {
 	}
 	return out
 }
+
 
 
 

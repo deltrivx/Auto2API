@@ -234,9 +234,22 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 				}
 			}
 			pg.Models = kept
-			if len(pg.Models) == 0 {
-				continue
+		}
+		// Trae 的「实际能用」只能靠探测（目录不带可用性标记：实测
+		// is_invisible_to_user 与能否调用不对应）。探测连续失败达阈值的模型
+		// 从广场移除，避免用户点到调用必失败的模型。
+		if pg.Platform == PlatformTraeCN || pg.Platform == PlatformTraeIntl {
+			kept := pg.Models[:0]
+			for j := range pg.Models {
+				name := pg.Models[j].Name
+				if !TraeModelProbed(pg.Platform, name) || TraeModelAvailable(pg.Platform, name) {
+					kept = append(kept, pg.Models[j])
+				}
 			}
+			pg.Models = kept
+		}
+		if len(pg.Models) == 0 {
+			continue
 		}
 		sort.SliceStable(pg.Models, func(i, j int) bool {
 			if pg.Models[i].Name != pg.Models[j].Name {
@@ -481,3 +494,4 @@ func mappingKeysOf(creds map[string]any) map[string]bool {
 	}
 	return out
 }
+

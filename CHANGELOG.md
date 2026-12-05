@@ -10,9 +10,11 @@
 
 - 后端：新增 `trae_billing_usage.go`，在一次对话结束后按 `session_id` 向 Trae 商业
   用量端点（`/api/v1/commercial/get_session_usage`）读取已结算的 credits 与真实
-  token 计数，替代原先的本地估算。Trae 的 SSE `token_usage` 常报 0，原兜底用
-  `traeEstimatePromptTokens(body)` 把整段请求体算进输入，单次请求被记成 35 万
-  token，平台记账比上游实际扣减高出约 4.75 倍
+  token 计数。Trae 把一次会话的多个轮次记在同一条记录里，SSE 的 `token_usage` 与
+  计费端点读数都是**会话累计值**，平台原先直接采信，导致每轮都把整段历史重复记
+  一遍（单次请求被记成 24 万 token，平台记账比上游实际扣减高出约 4.75 倍）。现按
+  `uid|session` 记住上次读数作基线，本轮用量取两次读数之差；读数未前进则重试，
+  回退视为新周期重置基线；拿不到份额时才沿用 SSE 计量
 - 后端：新增 `trae_model_unavailable.go`，识别上游「the model X is not available
   to this account」，直接回 404 `model_not_found`。此前这类错误被包成账号级
   failover，网关把池内账号逐个重试一遍后回含糊的 502

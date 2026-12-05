@@ -21,6 +21,9 @@ import (
 // 与下线的模型记进变更集，供公告与模型广场使用。
 
 // traeCatalogChange 记录一次渠道级同步发现的模型变化。
+// TraeCatalogChange 是渠道级同步的变化集（导出供 handler 引用）。
+type TraeCatalogChange = traeCatalogChange
+
 type traeCatalogChange struct {
 	ChannelID int64
 	Platform  string

@@ -83,8 +83,8 @@ func (s *ChannelCatalogSyncService) SyncAll(ctx context.Context) []*traeCatalogC
 		if change != nil {
 			out = append(out, change)
 		}
-		// 把该渠道账号实际可用的模型补进渠道定价，让模型广场能看到它们。
-		s.syncChannelPricing(ctx, platform, accounts)
+		// 渠道定价的模型补全已在同步函数内部完成（HTTP 接口直接调同步函数，
+		// 绕过了这里，所以不能只放在批量入口）。
 	}
 	return out
 }

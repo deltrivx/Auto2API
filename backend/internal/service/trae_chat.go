@@ -1,3 +1,4 @@
+# sha=6c842277debdd8fe0caeabd2555832a8eaaf8e0a len=31072
 package service
 
 import (
@@ -725,9 +726,23 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 		}
 	}
 
-	// 上游不返回 token 计量，这里用本地估算兜底。
-	// 只有上游明确给出非零值时采信上游，否则一律估算，避免 usage 全 0
-	// 导致 usage_logs 没有可聚合的量、仪表盘按平台拆分看不到 Trae。
+	// Trae 的 SSE 里的 token_usage 常常报 0，真实结算金额与 token 计数在独立的
+	// 计费端点里。这里先按 session_id 读取上游已结算的用量，只有拿不到时才回退
+	// 本地估算——估算会把整段请求体算进输入，凭空放大用量，与上游实际扣减的
+	// credits 不符。
+	if usage.InputTokens == 0 && usage.OutputTokens == 0 {
+		if settled := traeSettledUsageFor(ctx, token.Region, token.Access, traeSessionID(account, string(body))); settled.usable() {
+			usage.InputTokens = settled.InputTokens
+			usage.OutputTokens = settled.OutputTokens
+			usage.CacheReadInputTokens = settled.CacheReadTokens
+			// 缓存读取不重复计入输入，与 OpenAI 口径一致。
+			if usage.InputTokens > usage.CacheReadInputTokens {
+				usage.InputTokens -= usage.CacheReadInputTokens
+			} else {
+				usage.InputTokens = 0
+			}
+		}
+	}
 	if usage.InputTokens == 0 && usage.OutputTokens == 0 {
 		usage.InputTokens = traeEstimatePromptTokens(body)
 		usage.OutputTokens = traeEstimateTokens(content.String()) + traeEstimateTokens(reasoning.String())
@@ -1146,4 +1161,5 @@ func firstTraeModelID(account *Account) string {
 	}
 	return ""
 }
+
 

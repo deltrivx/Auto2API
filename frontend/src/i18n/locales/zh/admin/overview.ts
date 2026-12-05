@@ -55,7 +55,7 @@ export default {
       tokens: 'Token',
       cache: '缓存',
       recentUsage: '最近使用',
-      actualSpending: '实际消费（积分）',
+      actualSpending: '实际消费（美元）',
       viewModelDistribution: '模型分布',
       viewSpendingRanking: '用户消费榜',
       spendingRankingTitle: '用户消费榜',
@@ -1339,3 +1339,4 @@ export default {
 
     // Available Channels (aggregated read-only view)
 }
+

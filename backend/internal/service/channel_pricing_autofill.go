@@ -112,3 +112,36 @@ func channelCoversPlatform(ch *Channel, platform string) bool {
 	}
 	return false
 }
+
+// syncChannelPricingModels 把渠道下账号实际可用的模型补进渠道定价。
+//
+// 由渠道同步函数在写回 model_mapping 之后调用——HTTP 接口直接调同步函数，
+// 不会经过服务层的批量入口，所以补全必须放在这里，否则手动触发时定价不更新。
+func (s *AccountTestService) syncChannelPricingModels(ctx context.Context, platform string, accounts []Account) {
+	if s == nil || s.channelRepo == nil || len(accounts) == 0 {
+		return
+	}
+	channelID := channelIDForPlatform(ctx, s.channelRepo, platform)
+	if channelID <= 0 {
+		return
+	}
+	// 账号实际可用的模型并集（model_mapping 已由渠道同步对齐到上游）。
+	union := make(map[string]bool, 128)
+	for i := range accounts {
+		acc := &accounts[i]
+		if acc.Status != StatusActive || !acc.Schedulable {
+			continue
+		}
+		for name := range traeMappingKeySet(acc.Credentials) {
+			union[name] = true
+		}
+	}
+	if len(union) == 0 {
+		return
+	}
+	models := make([]string, 0, len(union))
+	for m := range union {
+		models = append(models, m)
+	}
+	s.ensureChannelPricingModels(ctx, s.channelRepo, channelID, models)
+}

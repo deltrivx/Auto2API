@@ -88,8 +88,8 @@ type TokenRefreshService struct {
 // NewTokenRefreshService 创建token刷新服务
 func NewTokenRefreshService(
 	accountRepo AccountRepository,
-	oauthService *OAuthService,
-	openaiOAuthService *OpenAIOAuthService,
+	workBuddyOAuthService *WorkBuddyOAuthService,
+	traeOAuthService *TraeOAuthService,
 	cacheInvalidator TokenCacheInvalidator,
 	schedulerCache SchedulerCache,
 	cfg *config.Config,
@@ -115,15 +115,20 @@ func NewTokenRefreshService(
 		s.candidatePager = pager
 	}
 
-	openAIRefresher := NewOpenAITokenRefresher(openaiOAuthService, accountRepo)
-
-	claudeRefresher := NewClaudeTokenRefresher(oauthService)
+	workBuddyRefresher := NewWorkBuddyTokenRefresher(workBuddyOAuthService)
+	traeRefresher := NewTraeTokenRefresher(traeOAuthService)
 
 	// Each provider is registered exactly once. The same registry supplies both
 	// execution and repository eligibility, preventing future platform drift.
+	//
+	// 只注册实际在用的平台：WorkBuddy 与 Trae。
+	// Anthropic / OpenAI 已无账号（库里只有 workbuddy_* 与 trae_*），
+	// 其后台刷新器一并移除，避免无意义的候选扫描与上游调用。
 	s.registrations = []tokenRefreshRegistration{
-		{platform: PlatformAnthropic, refresher: claudeRefresher, executor: claudeRefresher},
-		{platform: PlatformOpenAI, refresher: openAIRefresher, executor: openAIRefresher},
+		{platform: PlatformWorkBuddyCN, refresher: workBuddyRefresher, executor: workBuddyRefresher},
+		{platform: PlatformWorkBuddyIntl, refresher: workBuddyRefresher, executor: workBuddyRefresher},
+		{platform: PlatformTraeCN, refresher: traeRefresher, executor: traeRefresher},
+		{platform: PlatformTraeIntl, refresher: traeRefresher, executor: traeRefresher},
 	}
 
 	return s

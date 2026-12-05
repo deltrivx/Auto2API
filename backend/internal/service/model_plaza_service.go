@@ -226,7 +226,8 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		// 模型（Trae 的「the model X is not available to this account」）。这里以
 		// 分组内可调度账号的 model_mapping 并集为准，让广场只展示真能调用的模型。
 		// 取不到任何账号（分组未绑账号）时保留渠道声明，避免空分组被误判成无模型。
-		if allowed := s.groupUsableModels(ctx, gid); len(allowed) > 0 {
+		// nil = 分组没绑账号，保留渠道声明；空 map = 绑了但全部不可调度，清空。
+		if allowed := s.groupUsableModels(ctx, gid); allowed != nil {
 			kept := pg.Models[:0]
 			for j := range pg.Models {
 				if allowed[strings.ToLower(pg.Models[j].Name)] {
@@ -473,9 +474,8 @@ func (s *ModelPlazaService) groupUsableModels(ctx context.Context, groupID int64
 			allowed[name] = true
 		}
 	}
-	if len(allowed) == 0 {
-		return nil
-	}
+	// 分组绑了账号但一个都不可调度：明确的不可用，返回空集合让调用方清空模型，
+	// 而不是回退到渠道声明（那样会列出一堆调用必失败的模型）。
 	return allowed
 }
 
@@ -494,4 +494,5 @@ func mappingKeysOf(creds map[string]any) map[string]bool {
 	}
 	return out
 }
+
 

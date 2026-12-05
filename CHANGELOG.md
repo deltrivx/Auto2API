@@ -4,6 +4,23 @@
 
 > 说明：v1.0.7 – v1.2.16 的条目缺失，此处从 v1.2.17 起重新按版本记录。
 
+## v1.2.56
+
+为 WorkBuddy / Trae 补上后台 token 自动刷新，并去掉 Trae 账号编辑里语义重复的模型同步按钮。
+
+- 后端：新增 `WorkBuddyTokenRefresher` 与 `TraeTokenRefresher`，注册进
+  `TokenRefreshService` 后台刷新器（`workbuddy_cn` / `workbuddy_intl` /
+  `trae_cn` / `trae_intl`）；Trae 账号此前没有后台续期，access_token 过期后
+  上游直接返回「登录态已失效，请重新授权」，账号静默不可用
+- 后端：移除 Anthropic / OpenAI 的后台刷新器与 wire 注入（库中已无这两个平台的
+  账号），避免无意义的候选扫描与上游调用；手动刷新端点保持不变
+- 后端：`token_cache_key.go` 补 `WorkBuddyTokenCacheKey` / `TraeTokenCacheKey`，
+  刷新走分布式锁串行化（WorkBuddy 一次刷新会同时轮换 access 与 refresh，
+  旧 refresh 立即作废）
+- 前端：Trae 账号编辑隐藏「同步最新支持模型」。Trae 模型目录由上游实时下发，
+  账号落库缓存会随 token 刷新而过期，该按钮（读缓存、覆盖选择）与
+  「同步上游支持的模型」（实时拉取、增量并入）效果重合
+
 ## v1.2.55
 
 为 Trae 账号模型目录增加落库缓存，让两个同步按钮的数据源真正分离。

@@ -181,6 +181,14 @@ func runMainServer() {
 	if app.ChannelMonitorRunner != nil {
 		app.ChannelMonitorRunner.Start()
 	}
+	// 渠道模型目录的定时同步：把各渠道账号的 model_mapping 对齐到上游最新，
+	// 模型集合变化时发公告。账号一多靠手动逐个同步必然落后，模型广场与
+	// 渠道定价都会跟着缺（minimax-m4 定价缺失即如此）。
+	if app.CatalogSync != nil {
+		catalogCtx, cancelCatalog := context.WithCancel(context.Background())
+		defer cancelCatalog()
+		app.CatalogSync.Start(catalogCtx)
+	}
 	defer app.Cleanup()
 	if app.PromptAudit != nil {
 		if err := app.PromptAudit.Start(context.Background()); err != nil {
@@ -217,3 +225,4 @@ func runMainServer() {
 
 	log.Println("Server exited")
 }
+

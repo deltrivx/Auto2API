@@ -721,6 +721,7 @@ var ProviderSet = wire.NewSet(
 	NewBillingService,
 	ProvideBillingCacheService,
 	NewAnnouncementService,
+	NewChannelCatalogSyncService,
 	NewAdminService,
 	NewGatewayService,
 	NewOpenAIGatewayService,
@@ -916,3 +917,4 @@ const (
 	defaultBatchImageDiscountMultiplier = 1.0
 	defaultBatchImageHoldMultiplier     = 1.0
 )
+

@@ -149,11 +149,21 @@ type AccountTestService struct {
 	// grokWSDialer is optional; realtime account tests use the default OpenAI-style
 	// WS dialer when nil (supports proxy + coder/websocket handshake).
 	grokWSDialer openAIWSClientDialer
+	// channelRepo 用于把上游新增的模型补进渠道定价。放在这里而不是同步服务里，
+	// 是因为 HTTP 接口直接调同步函数，绕过了服务层的批量入口。
+	channelRepo ChannelRepository
 }
 
 func (s *AccountTestService) SetSettingService(settingService *SettingService) {
 	if s != nil {
 		s.settingService = settingService
+	}
+}
+
+// SetChannelRepository 注入渠道仓库，供同步后补全渠道定价的模型列表。
+func (s *AccountTestService) SetChannelRepository(repo ChannelRepository) {
+	if s != nil {
+		s.channelRepo = repo
 	}
 }
 

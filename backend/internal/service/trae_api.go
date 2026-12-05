@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"os"
 	"net/http"
 	"strings"
 	"time"
@@ -271,6 +273,11 @@ func parseTraeModelCatalog(raw []byte) []traeModel {
 			name := traeStringValue(entry, "config_name", "configName")
 			if name == "" {
 				continue
+			}
+			if os.Getenv("TRAE_DEBUG_CATALOG") == "1" {
+				if b, e := json.Marshal(entry); e == nil {
+					log.Printf("[trae-catalog-debug] %s", string(b[:min(len(b), 1500)]))
+				}
 			}
 			// 自定义模型占位符不是平台可调用的模型：上游在 show_custom_model=true
 			// 时把它们一并返回，但这些名字发出去一律 502。留在目录里只会让
@@ -556,3 +563,4 @@ func traeIsCustomModelEntry(name string, entry map[string]any) bool {
 	}
 	return false
 }
+

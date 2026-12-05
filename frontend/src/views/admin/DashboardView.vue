@@ -116,7 +116,7 @@
                      与阿里云一致，用户先关心输入/输出/缓存各占多少。 -->
                 <p
                   class="text-xs text-gray-500 dark:text-gray-400"
-                  :title="`${t('admin.dashboard.actual')}: ${formatCost(stats.today_actual_cost)} / ${t('admin.dashboard.standard')}: ${formatCost(stats.today_cost)}`"
+                  :title="`${t('admin.dashboard.actual')}: ${formatUSD(stats.today_actual_cost)} / ${t('admin.dashboard.standard')}: ${formatUSD(stats.today_cost)}`"
                 >
                   {{ t('admin.dashboard.inputLabel') }}: {{ formatTokens(stats.today_input_tokens) }} /
                   {{ t('admin.dashboard.outputLabel') }}: {{ formatTokens(stats.today_output_tokens) }} /
@@ -142,7 +142,7 @@
                 <!-- 副行显示累计 Token 构成，费用移入 tooltip（与今日 Token 卡一致） -->
                 <p
                   class="text-xs text-gray-500 dark:text-gray-400"
-                  :title="`${t('admin.dashboard.actual')}: ${formatCost(stats.total_actual_cost)} / ${t('admin.dashboard.standard')}: ${formatCost(stats.total_cost)}`"
+                  :title="`${t('admin.dashboard.actual')}: ${formatUSD(stats.total_actual_cost)} / ${t('admin.dashboard.standard')}: ${formatUSD(stats.total_cost)}`"
                 >
                   {{ t('admin.dashboard.inputLabel') }}: {{ formatTokens(stats.total_input_tokens) }} /
                   {{ t('admin.dashboard.outputLabel') }}: {{ formatTokens(stats.total_output_tokens) }} /
@@ -568,7 +568,7 @@ const userTrendChartData = computed(() => {
 
 // Format helpers
 const formatUserTrendValue = (value: number): string =>
-  userTrendMetric.value === 'tokens' ? formatTokens(value) : `$${formatCost(value)}`
+  userTrendMetric.value === 'tokens' ? formatTokens(value) : formatUSD(value)
 
 const formatTokens = (value: number | undefined): string => {
   if (value === undefined || value === null) return '0'
@@ -603,6 +603,10 @@ const formatCost = (value: number | null | undefined): string => {
   }
   return safeValue.toFixed(2)
 }
+
+// 金额统一带美元符号：平台内部 cost 与 LiteLLM 定价同源，单位就是美元。
+// 精度规则沿用 formatCost，保证同一屏的数字格式一致。
+const formatUSD = (value: number | null | undefined): string => `$${formatCost(value)}`
 
 const formatDuration = (ms: number): string => {
   if (ms >= 1000) {
@@ -764,3 +768,4 @@ onMounted(() => {
 
 <style scoped>
 </style>
+

@@ -222,6 +222,22 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		if len(pg.Models) == 0 {
 			continue
 		}
+		// 渠道声明的支持模型不等于账号实际能用的模型：上游常对某些账号收起部分
+		// 模型（Trae 的「the model X is not available to this account」）。这里以
+		// 分组内可调度账号的 model_mapping 并集为准，让广场只展示真能调用的模型。
+		// 取不到任何账号（分组未绑账号）时保留渠道声明，避免空分组被误判成无模型。
+		if allowed := s.groupUsableModels(ctx, gid); len(allowed) > 0 {
+			kept := pg.Models[:0]
+			for j := range pg.Models {
+				if allowed[strings.ToLower(pg.Models[j].Name)] {
+					kept = append(kept, pg.Models[j])
+				}
+			}
+			pg.Models = kept
+			if len(pg.Models) == 0 {
+				continue
+			}
+		}
 		sort.SliceStable(pg.Models, func(i, j int) bool {
 			if pg.Models[i].Name != pg.Models[j].Name {
 				return pg.Models[i].Name < pg.Models[j].Name
@@ -422,4 +438,46 @@ func (s *ModelPlazaService) lookupOfficialPricing(ctx context.Context, modelName
 	}
 	memo[memoKey] = result
 	return result
+}
+
+// groupUsableModels 返回该分组内可调度账号实际支持的模型名集合（小写）。
+//
+// 只要组内有可调度账号就以其 model_mapping 并集为准；一个都没有时返回 nil，
+// 由调用方保留渠道声明的模型列表。
+func (s *ModelPlazaService) groupUsableModels(ctx context.Context, groupID int64) map[string]bool {
+	accounts, err := s.accountRepo.ListSchedulableByGroupID(ctx, groupID)
+	if err != nil || len(accounts) == 0 {
+		return nil
+	}
+	allowed := make(map[string]bool, 128)
+	for i := range accounts {
+		acc := &accounts[i]
+		// 只看真正参与调度的账号：被禁用或不可调度的账号不代表组内能力。
+		if acc.Status != StatusActive || !acc.Schedulable {
+			continue
+		}
+		for name := range mappingKeysOf(acc.Credentials) {
+			allowed[name] = true
+		}
+	}
+	if len(allowed) == 0 {
+		return nil
+	}
+	return allowed
+}
+
+// mappingKeysOf 取账号 model_mapping 的键（小写）。凭据里没有该字段时返回空。
+func mappingKeysOf(creds map[string]any) map[string]bool {
+	out := make(map[string]bool)
+	m, ok := creds["model_mapping"].(map[string]any)
+	if !ok {
+		return out
+	}
+	for k := range m {
+		k = strings.TrimSpace(k)
+		if k != "" {
+			out[strings.ToLower(k)] = true
+		}
+	}
+	return out
 }

@@ -4,6 +4,27 @@
 
 > 说明：v1.0.7 – v1.2.16 的条目缺失，此处从 v1.2.17 起重新按版本记录。
 
+## v1.2.60
+
+过滤 Trae 的 custom_model 占位符，并补上按渠道批量同步最新支持模型。
+
+- 后端：`parseTraeModelCatalog` 过滤上游的 `custom_model_*` 占位符（与 Magpie 口径
+  一致：名字前缀 + `is_custom_model` 标记）。上游在 `show_custom_model=true` 时会把
+  它们一并返回，平台此前只发请求没做过滤，于是 `model_mapping`、模型广场、渠道
+  定价里都混进了 21 个实测全部 502 的模型名
+- 后端：新增 `trae_channel_sync.go`，按渠道取全部账号上游目录的并集，写回每个账号
+  的 `model_mapping` / `model_dev_names` / `model_functions` 并落库。此前
+  `persistTraeModels` 明确「只缓存目录，不改 model_mapping」，账号的模型列表只能
+  逐个手动同步，账号一多就会长期模型不全，并连带缺渠道定价
+- 后端：新增 `POST /api/v1/admin/accounts/models/sync-channel`，管理员可按渠道
+  一次性对齐全部账号
+- 后端：新增 `trae_catalog_sync_service.go`，定期按渠道同步，模型集合真的变化时
+  记录变更集供公告使用
+- 前端：「同步最新支持模型」改为先实时拉一次上游目录再覆盖选择。此前它直接用
+  落库缓存覆盖，而缓存只在点「同步上游支持的模型」时才刷新，会拿到旧目录——新
+  上线的模型不在里面、已下线的模型还留着，与按钮名字和「重置为当前最新可用」的
+  语义不符
+
 ## v1.2.58
 
 修正 Trae 用量虚高、模型不可用误报 502，以及模型广场与仪表盘的单位/排版问题。

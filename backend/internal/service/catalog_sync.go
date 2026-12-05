@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -75,14 +76,14 @@ func CatalogAnnouncement(change *traeCatalogChange) (title, content string) {
 
 	var b strings.Builder
 	if len(change.Added) > 0 {
-		b.WriteString("新增 " + itoa(len(change.Added)) + " 个模型：" + strings.Join(change.Added, "、") + "\n\n")
+		b.WriteString("新增 " + strconv.Itoa(len(change.Added)) + " 个模型：" + strings.Join(change.Added, "、") + "\n\n")
 	}
 	if len(change.Removed) > 0 {
-		b.WriteString("下线 " + itoa(len(change.Removed)) + " 个模型：" + strings.Join(change.Removed, "、") + "\n\n")
+		b.WriteString("下线 " + strconv.Itoa(len(change.Removed)) + " 个模型：" + strings.Join(change.Removed, "、") + "\n\n")
 	}
-	b.WriteString("已自动同步该渠道下 " + itoa(change.Total) + " 个账号的模型列表")
+	b.WriteString("已自动同步该渠道下 " + strconv.Itoa(change.Total) + " 个账号的模型列表")
 	if change.Failed > 0 {
-		b.WriteString("；其中 " + itoa(change.Failed) + " 个账号同步失败（登录态可能已失效）")
+		b.WriteString("；其中 " + strconv.Itoa(change.Failed) + " 个账号同步失败（登录态可能已失效）")
 	}
 	b.WriteString("。模型广场与定价已同步更新。")
 
@@ -107,25 +108,4 @@ func channelDisplayName(platform string) string {
 	return platform
 }
 
-// itoa 避免为一个小转换引入 strconv。
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
-}
+

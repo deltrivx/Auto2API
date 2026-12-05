@@ -276,7 +276,7 @@ func parseTraeModelCatalog(raw []byte) []traeModel {
 			}
 			if os.Getenv("TRAE_DEBUG_CATALOG") == "1" {
 				if b, e := json.Marshal(entry); e == nil {
-					log.Printf("[trae-catalog-debug] %s", string(b[:min(len(b), 1500)]))
+					log.Printf("[trae-catalog-debug] %s", string(b))
 				}
 			}
 			// 自定义模型占位符不是平台可调用的模型：上游在 show_custom_model=true

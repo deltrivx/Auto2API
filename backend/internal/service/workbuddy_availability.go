@@ -167,10 +167,18 @@ func (s *AccountTestService) ProbeWorkBuddyChannelModels(ctx context.Context, pl
 		if lastErr == "" {
 			lastErr = "无可用账号"
 		}
+		// 全部账号都因凭据失败（401/403）时，这是**账号问题**不是模型问题：
+		// 账号重新授权后模型就恢复可用。此时不把模型标记为不可用，否则一个渠道
+		// 的账号集体掉线会让该渠道的模型从广场上全部消失（实测 25 个账号的
+		// model_mapping 被清空）。凭据问题由账号健康检查与刷新机制处理。
+		if credOnly {
+			slog.Info("workbuddy_probe_all_credentials_failed",
+				"platform", platform, "model", m, "reason", lastErr)
+			continue
+		}
 		if !recordTraeProbeFailure(platform, m, lastErr) {
 			slog.Info("workbuddy_model_marked_unavailable",
-				"platform", platform, "model", m,
-				"reason", lastErr, "credential_only", credOnly)
+				"platform", platform, "model", m, "reason", lastErr)
 		}
 	}
 }

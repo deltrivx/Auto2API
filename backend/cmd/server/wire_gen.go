@@ -324,6 +324,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	scheduledTestRunnerService := service.ProvideScheduledTestRunnerService(scheduledTestPlanRepository, scheduledTestService, accountTestService, rateLimitService, configConfig)
 	paymentOrderExpiryService := service.ProvidePaymentOrderExpiryService(paymentService, leaderLockCache, db)
 	channelMonitorRunner := service.ProvideChannelMonitorRunner(channelMonitorService, settingService)
+	channelCatalogSyncService := service.NewChannelCatalogSyncService(accountRepository, accountTestService, announcementService)
 	channelMonitorV2Aggregator := service.ProvideChannelMonitorV2Aggregator(channelMonitorV2Repository, db, settingService)
 	userPlatformQuotaUsageFlusher := service.ProvideUserPlatformQuotaUsageFlusher(configConfig, billingCache, serviceUserPlatformQuotaRepository, timingWheelService)
 	v := provideCleanup(client, redisClient, opsMetricsCollector, opsAggregationService, opsAlertEvaluatorService, opsCleanupService, opsScheduledReportService, opsSystemLogSink, opsService, opsIngressRejectAggregator, apiKeyService, authCacheInvalidationWorker, schedulerSnapshotService, tokenRefreshService, accountExpiryService, openAICodexVersionSyncService, claudeCodeVersionSyncService, proxyExpiryService, subscriptionExpiryService, usageCleanupService, idempotencyCleanupService, pricingService, emailQueueService, billingCacheService, usageRecordWorkerPool, balanceNotifyService, digestSessionStore, subscriptionService, oAuthService, openAIOAuthService, openAIGatewayService, scheduledTestRunnerService, backupService, paymentOrderExpiryService, channelMonitorRunner, channelMonitorV2Aggregator, userPlatformQuotaUsageFlusher, upstreamBillingProbeService, auditLogService, openAIQuotaAutoResetService, promptService)
@@ -335,6 +336,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		CreditSync:           workBuddyCreditSyncService,
 		TraeCreditSync:       traeCreditSyncService,
 		ChannelMonitorRunner: channelMonitorRunner,
+		CatalogSync:          channelCatalogSyncService,
 	}
 	return application, nil
 }
@@ -354,6 +356,9 @@ type Application struct {
 	// ChannelMonitorRunner 按各监控的 interval 定期打点上游，
 	// 缺了它监控列表的 last_checked_at 会一直停在启用那一刻。
 	ChannelMonitorRunner *service.ChannelMonitorRunner
+	// CatalogSync 定时把各渠道账号的模型目录对齐到上游最新，并在模型集合
+	// 变化时发公告。
+	CatalogSync *service.ChannelCatalogSyncService
 }
 
 func providePrivacyClientFactory() service.PrivacyClientFactory {
@@ -688,3 +693,4 @@ func provideCleanup(
 		}
 	}
 }
+

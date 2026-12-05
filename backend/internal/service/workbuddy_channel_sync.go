@@ -133,5 +133,11 @@ func (s *AccountTestService) applyWorkBuddyLatestModels(ctx context.Context, acc
 
 // SyncWorkBuddyChannelModels 同步一个渠道下全部账号的最新支持模型。
 func (s *AccountTestService) SyncWorkBuddyChannelModels(ctx context.Context, channelID int64, platform string, accounts []Account) *traeCatalogChange {
-	return s.syncWorkBuddyChannelCatalog(ctx, channelID, platform, accounts)
+	change := s.syncWorkBuddyChannelCatalog(ctx, channelID, platform, accounts)
+	// 把账号实际可用的模型补进渠道定价，否则模型广场按渠道的 SupportedModels
+	// 枚举时看不到它们（实测 WorkBuddy 账号 21 个可用模型，广场只显示 13 个）。
+	// 放在这里而不是批量入口，是因为 HTTP 接口直接调本函数。
+	s.syncChannelPricingModels(ctx, platform, accounts)
+	return change
 }
+

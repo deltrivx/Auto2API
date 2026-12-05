@@ -1,8 +1,11 @@
 package service
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 )
@@ -166,13 +169,14 @@ func (s *AccountTestService) probeTraeModel(ctx context.Context, account *Accoun
 	if function == "" {
 		function = traeChatFunctions[0]
 	}
-	payload := map[string]any{
-		"model":          model,
-		"model_dev_name": traeDevModelNameOf(account.Credentials, model),
-		"function":       function,
-		"stream":         false,
-		"messages":       []map[string]any{{"role": "user", "content": "hi"}},
-		"max_tokens":     1,
+	// 复用转发链路的 payload 构造：messages 必须经 convertTraeMessages 转换
+	// （上游要 []*LLMRawMessageContent，传字符串会回 4001），字段名是 model_name
+	// 而非 model_dev_name，且 stream 必须为 true（llm_utils_chat 只有 SSE 形态）。
+	// 手写 payload 会让所有模型都被上游拒掉，误判成不可用。
+	body := []byte(`{"messages":[{"role":"user","content":"hi"}],"max_tokens":1}`)
+	payload, err := buildTraeChatPayload(account, body, model, traeDevModelNameOf(account.Credentials, model), function)
+	if err != nil {
+		return false, err.Error()
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, traeProbeTimeout)
 	defer cancel()
@@ -181,19 +185,48 @@ func (s *AccountTestService) probeTraeModel(ctx context.Context, account *Accoun
 		return false, err.Error()
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == 200 {
-		return true, ""
-	}
-	buf := make([]byte, 512)
-	n, _ := resp.Body.Read(buf)
-	body := string(buf[:n])
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		return false, "登录态异常"
 	}
-	if traeModelUnavailableError(body) {
-		return false, "模型不可用"
+	if resp.StatusCode != 200 {
+		buf := make([]byte, 512)
+		n, _ := resp.Body.Read(buf)
+		snippet := string(buf[:n])
+		if traeModelUnavailableError(snippet) {
+			return false, "模型不可用"
+		}
+		return false, snippet
 	}
-	return false, body
+	// 200 是 SSE 流：读到出现正文事件才算真能出内容。上游对拿不到模型的账号
+	// 也会回 200，但正文为空（实测「上游未返回任何内容」）。
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		raw := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if raw == "" || raw == "[DONE]" {
+			continue
+		}
+		var ev map[string]any
+		if json.Unmarshal([]byte(raw), &ev) != nil {
+			continue
+		}
+		// 出现错误事件：区分「模型不可用」与其他错误。
+		if errMsg := traeEventError(ev); errMsg != "" {
+			if traeModelUnavailableError(errMsg) {
+				return false, "模型不可用"
+			}
+			return false, errMsg
+		}
+		// 有正文或推理内容即视为可用。
+		if traeDeltaText(ev) != "" {
+			return true, ""
+		}
+	}
+	return false, "上游未返回任何内容"
 }
 
 // ProbeTraeChannelModels 探测某渠道下每个模型的实际可用性。

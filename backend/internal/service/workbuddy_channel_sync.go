@@ -1,0 +1,137 @@
+package service
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+)
+
+// WorkBuddy 渠道级批量同步「最新支持模型」。
+//
+// 与 Trae 同构：WorkBuddy 的 /v3/config 也是「该账号当前可用的全部模型」，
+// 随套餐与灰度实时下发。账号一多就得逐个手动同步，模型不全会连带缺渠道定价。
+//
+// 与 Trae 的差别：WorkBuddy 上游**本身就只返回可用模型**，不需要额外探测；
+// 这里直接取各账号目录的并集写回，保证同渠道账号能力一致。
+
+// syncWorkBuddyChannelCatalog 把某渠道下所有账号的模型目录对齐到上游最新。
+func (s *AccountTestService) syncWorkBuddyChannelCatalog(ctx context.Context, channelID int64, platform string, accounts []Account) *traeCatalogChange {
+	change := &traeCatalogChange{ChannelID: channelID, Platform: platform, Total: len(accounts)}
+	if len(accounts) == 0 {
+		return change
+	}
+
+	const maxParallel = 4
+	sem := make(chan struct{}, maxParallel)
+	var mu sync.Mutex
+	union := make(map[string]struct{}, 128)
+	perAccount := make(map[int64]bool, len(accounts))
+
+	var wg sync.WaitGroup
+	for i := range accounts {
+		acc := accounts[i]
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
+			defer func() { <-sem }()
+
+			models, err := s.fetchWorkBuddyUpstreamModels(ctx, &acc)
+			if err != nil || len(models) == 0 {
+				mu.Lock()
+				change.Failed++
+				mu.Unlock()
+				return
+			}
+			mu.Lock()
+			perAccount[acc.ID] = true
+			for _, m := range models {
+				union[m] = struct{}{}
+			}
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+
+	if len(union) == 0 {
+		// 一个账号都没拉到（全部凭据失效）：不动现有映射，避免把账号清空。
+		slog.Warn("workbuddy_channel_catalog_sync_empty",
+			"channel_id", channelID, "platform", platform, "failed", change.Failed)
+		return change
+	}
+
+	latest := make([]string, 0, len(union))
+	for m := range union {
+		latest = append(latest, m)
+	}
+	sortStrings(latest)
+
+	var baseline map[string]bool
+	for i := range accounts {
+		acc := &accounts[i]
+		if !perAccount[acc.ID] {
+			continue
+		}
+		old := traeMappingKeySet(acc.Credentials)
+		if baseline == nil {
+			baseline = old
+		}
+		if err := s.applyWorkBuddyLatestModels(ctx, acc, latest); err != nil {
+			mu.Lock()
+			change.Failed++
+			mu.Unlock()
+			continue
+		}
+	}
+
+	if baseline == nil {
+		return change
+	}
+	inLatest := make(map[string]bool, len(latest))
+	for _, m := range latest {
+		inLatest[m] = true
+	}
+	for _, m := range latest {
+		if !baseline[lowerASCII(m)] {
+			change.Added = append(change.Added, m)
+		}
+	}
+	for id := range baseline {
+		if !inLatest[id] {
+			change.Removed = append(change.Removed, id)
+		}
+	}
+	return change
+}
+
+// applyWorkBuddyLatestModels 把上游最新模型写回账号凭据并落库。
+//
+// WorkBuddy 的 model_mapping 值为模型 id（与既有账号写法一致），上游 /v3/config
+// 已保证返回的是可用模型，不需要像 Trae 那样探测。
+func (s *AccountTestService) applyWorkBuddyLatestModels(ctx context.Context, account *Account, latest []string) error {
+	if account == nil || s.accountRepo == nil {
+		return nil
+	}
+	if account.Credentials == nil {
+		account.Credentials = map[string]any{}
+	}
+	mapping := make(map[string]any, len(latest))
+	for _, m := range latest {
+		mapping[m] = m
+	}
+	account.Credentials["model_mapping"] = mapping
+
+	if err := s.persistWorkBuddyModels(ctx, account, latest); err != nil {
+		slog.Warn("workbuddy_models_cache_persist_failed", "account_id", account.ID, "error", err)
+	}
+	return s.accountRepo.Update(ctx, account)
+}
+
+// SyncWorkBuddyChannelModels 同步一个渠道下全部账号的最新支持模型。
+func (s *AccountTestService) SyncWorkBuddyChannelModels(ctx context.Context, channelID int64, platform string, accounts []Account) *traeCatalogChange {
+	return s.syncWorkBuddyChannelCatalog(ctx, channelID, platform, accounts)
+}

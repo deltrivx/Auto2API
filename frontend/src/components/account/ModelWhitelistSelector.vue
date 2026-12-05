@@ -382,11 +382,24 @@ const handleEnter = () => {
 // 与「同步上游支持的模型」的分工：
 //   · 本按钮 = 覆盖。丢掉旧选择，改为当前可用集合，用来清理已下线模型。
 //   · 同步上游 = 增量。只把上游新增的模型并入，保留用户已有选择。
-// 本按钮读账号的落库缓存；同步上游会实时刷新缓存，随后列表跟着重新加载。
-const fillRelated = () => {
-  const next = availableOptions.value.map(o => o.value)
-  if (next.length === 0) return
-  emit('update:modelValue', next)
+//
+// 这里必须先实时拉一次上游：availableOptions 来自落库缓存，缓存只在点「同步上游」
+// 时才刷新。直接用缓存覆盖会拿到旧目录——新上线的模型不在里面（模型不全），
+// 已下线的模型还留着（调用失败），与按钮名字和上面的语义都不符。
+const isFillingRelated = ref(false)
+const fillRelated = async () => {
+  if (isFillingRelated.value) return
+  isFillingRelated.value = true
+  try {
+    if (usesRemoteCatalog.value && props.accountId) {
+      await loadRemoteModels()
+    }
+    const next = availableOptions.value.map(o => o.value)
+    if (next.length === 0) return
+    emit('update:modelValue', next)
+  } finally {
+    isFillingRelated.value = false
+  }
 }
 
 const syncUpstreamModels = async () => {
@@ -475,3 +488,4 @@ const clearAll = () => {
 }
 
 </script>
+

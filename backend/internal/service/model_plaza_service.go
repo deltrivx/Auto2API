@@ -236,10 +236,12 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 			}
 			pg.Models = kept
 		}
-		// Trae 的「实际能用」只能靠探测（目录不带可用性标记：实测
-		// is_invisible_to_user 与能否调用不对应）。探测连续失败达阈值的模型
-		// 从广场移除，避免用户点到调用必失败的模型。
-		if pg.Platform == PlatformTraeCN || pg.Platform == PlatformTraeIntl {
+		// Trae 与 WorkBuddy 的「实际能用」都要靠探测：Trae 目录不带可用性标记
+		// （实测 is_invisible_to_user 与能否调用不对应）；WorkBuddy 的 /v3/config
+		// 虽只列可用模型，但凭据有问题时（token 签发方与站点不匹配）网关会直接
+		// 回 401，模型列表却照样拉得到。探测连续失败达阈值的模型从广场移除。
+		if pg.Platform == PlatformTraeCN || pg.Platform == PlatformTraeIntl ||
+			pg.Platform == PlatformWorkBuddyCN || pg.Platform == PlatformWorkBuddyIntl {
 			kept := pg.Models[:0]
 			for j := range pg.Models {
 				name := pg.Models[j].Name
@@ -498,6 +500,7 @@ func mappingKeysOf(creds map[string]any) map[string]bool {
 	}
 	return out
 }
+
 
 
 

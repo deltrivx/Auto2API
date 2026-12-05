@@ -386,6 +386,9 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.DELETE("/:id/temp-unschedulable", h.Admin.Account.ClearTempUnschedulable)
 		accounts.POST("/:id/schedulable", h.Admin.Account.SetSchedulable)
 		accounts.POST("/models/sync-upstream-preview", h.Admin.Account.SyncUpstreamModelsPreview)
+		// 按渠道批量同步最新支持模型：写回每个账号的 model_mapping 与派生字段，
+		// 使模型广场、渠道定价与账号实际能力一致。
+		accounts.POST("/models/sync-channel", h.Admin.Account.SyncChannelLatestModels)
 		accounts.GET("/:id/models", h.Admin.Account.GetAvailableModels)
 		accounts.POST("/:id/models/sync-upstream", h.Admin.Account.SyncUpstreamModels)
 		accounts.POST("/batch", h.Admin.Account.BatchCreate)
@@ -834,3 +837,4 @@ func channelMonitorModeV2Guard(settingService *service.SettingService) gin.Handl
 		c.Next()
 	}
 }
+

@@ -732,12 +732,22 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 		}
 	}
 
-	// Trae 的 SSE 里的 token_usage 常常报 0，真实结算金额与 token 计数在独立的
-	// 计费端点里。这里先按 session_id 读取上游已结算的用量，只有拿不到时才回退
-	// 本地估算——估算会把整段请求体算进输入，凭空放大用量，与上游实际扣减的
-	// credits 不符。
-	if usage.InputTokens == 0 && usage.OutputTokens == 0 {
-		if settled := traeSettledUsageFor(ctx, token.Region, token.Access, traeSessionID(account, string(body))); settled.usable() {
+	// Trae 把一次会话的多个轮次记在同一条记录里：SSE 的 token_usage 与计费端点的
+	// 读数都是会话累计值，直接采信会把整段历史每轮重复记一遍（单次请求被记成
+	// 24 万 token）。这里改向计费端点按 session_id 读取累计读数，再减去上一次
+	// 读数得到本轮份额；拿不到份额时才沿用 SSE 计量，SSE 也是 0 才回退本地估算。
+	{
+		sid := traeSessionID(account, string(body))
+		asked := usage.InputTokens
+		wrote := usage.OutputTokens
+		if asked == 0 {
+			asked = traeEstimatePromptTokens(body)
+		}
+		if wrote == 0 {
+			wrote = traeEstimateTokens(content.String()) + traeEstimateTokens(reasoning.String())
+		}
+		if settled := traeSettledUsageFor(ctx, token.Region, token.Access, sid,
+			traeStringValue(account.Credentials, "uid")+"|"+sid, asked, wrote); settled != nil {
 			usage.InputTokens = settled.InputTokens
 			usage.OutputTokens = settled.OutputTokens
 			usage.CacheReadInputTokens = settled.CacheReadTokens
@@ -747,11 +757,10 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 			} else {
 				usage.InputTokens = 0
 			}
+		} else if usage.InputTokens == 0 && usage.OutputTokens == 0 {
+			usage.InputTokens = asked
+			usage.OutputTokens = wrote
 		}
-	}
-	if usage.InputTokens == 0 && usage.OutputTokens == 0 {
-		usage.InputTokens = traeEstimatePromptTokens(body)
-		usage.OutputTokens = traeEstimateTokens(content.String()) + traeEstimateTokens(reasoning.String())
 	}
 
 	if content.Len() == 0 && reasoning.Len() == 0 && len(toolCalls.list()) == 0 {
@@ -1167,6 +1176,7 @@ func firstTraeModelID(account *Account) string {
 	}
 	return ""
 }
+
 
 
 

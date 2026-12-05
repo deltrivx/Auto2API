@@ -149,11 +149,6 @@ type AccountTestService struct {
 	// grokWSDialer is optional; realtime account tests use the default OpenAI-style
 	// WS dialer when nil (supports proxy + coder/websocket handshake).
 	grokWSDialer openAIWSClientDialer
-	// traeAvailability 记录 Trae 各渠道模型的实际可用性探测结果。
-	//
-	// 上游目录不带可用性标记（实测 is_invisible_to_user 与能否调用不对应），
-	// 「当前实际能用」只能靠真实调用探测得出。
-	traeAvailability *traeAvailabilityStore
 }
 
 func (s *AccountTestService) SetSettingService(settingService *SettingService) {
@@ -262,7 +257,6 @@ func NewAccountTestService(
 		httpUpstream:        httpUpstream,
 		cfg:                 cfg,
 		tlsFPProfileService: tlsFPProfileService,
-		traeAvailability:    newTraeAvailabilityStore(),
 	}
 }
 

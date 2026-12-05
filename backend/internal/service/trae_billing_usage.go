@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -201,6 +202,11 @@ func fetchTraeSettledUsage(ctx context.Context, host, token, sessionID string) (
 func traeSettledUsageFor(ctx context.Context, region, token, sessionID string) *traeSettledUsage {
 	host := traeBillingHostFor(region)
 	if host == "" {
+		log.Printf("[trae-billing] region=%q 无结算端点，跳过", region)
+		return nil
+	}
+	if token == "" || sessionID == "" {
+		log.Printf("[trae-billing] 缺少参数 token=%d session=%q", len(token), sessionID)
 		return nil
 	}
 	for i := 0; i < traeBillingAttempts; i++ {
@@ -213,11 +219,17 @@ func traeSettledUsageFor(ctx context.Context, region, token, sessionID string) *
 		}
 		usage, err := fetchTraeSettledUsage(ctx, host, token, sessionID)
 		if err != nil {
+			log.Printf("[trae-billing] 第 %d 次查询失败: %v", i+1, err)
 			continue
 		}
 		if usage.usable() {
+			log.Printf("[trae-billing] 第 %d 次命中 credits=%.4f in=%d out=%d cache=%d",
+				i+1, usage.Credits, usage.InputTokens, usage.OutputTokens, usage.CacheReadTokens)
 			return usage
 		}
+		log.Printf("[trae-billing] 第 %d 次记录为空，继续等待", i+1)
 	}
+	log.Printf("[trae-billing] %d 次均未取到，回退估算", traeBillingAttempts)
 	return nil
 }
+

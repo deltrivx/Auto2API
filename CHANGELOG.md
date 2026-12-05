@@ -17,9 +17,9 @@
 - 后端：`token_cache_key.go` 补 `WorkBuddyTokenCacheKey` / `TraeTokenCacheKey`，
   刷新走分布式锁串行化（WorkBuddy 一次刷新会同时轮换 access 与 refresh，
   旧 refresh 立即作废）
-- 前端：Trae 账号编辑隐藏「同步最新支持模型」。Trae 模型目录由上游实时下发，
-  账号落库缓存会随 token 刷新而过期，该按钮（读缓存、覆盖选择）与
-  「同步上游支持的模型」（实时拉取、增量并入）效果重合
+- 前端：Trae 账号编辑保留「同步最新支持模型」与「同步上游支持的模型」两个按钮，
+  与 WorkBuddy 一致各司其职——前者读 `accounts.extra.trae_models_cache` 落库缓存、
+  覆盖选择（用于清理已下线模型），后者实时拉上游目录、增量并入并回写缓存
 
 ## v1.2.55
 

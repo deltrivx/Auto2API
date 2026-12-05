@@ -70,6 +70,11 @@ func (s *AccountTestService) syncWorkBuddyChannelCatalog(ctx context.Context, ch
 	}
 	sortStrings(latest)
 
+	// 先探测一次实际可用性：/v3/config 给的是「上游支持哪些」，账号能不能真正
+	// 调通还要看凭据（实测 token 签发方与站点不匹配时网关直接回 401，模型列表
+	// 却照样拉得到）。本次同步落库的必须是当前实际能用的集合。
+	s.ProbeWorkBuddyChannelModels(ctx, platform, accounts, latest)
+
 	var baseline map[string]bool
 	for i := range accounts {
 		acc := &accounts[i]
@@ -119,12 +124,21 @@ func (s *AccountTestService) applyWorkBuddyLatestModels(ctx context.Context, acc
 	if account.Credentials == nil {
 		account.Credentials = map[string]any{}
 	}
-	mapping := make(map[string]any, len(latest))
+	// 只写「当前实际能用」的模型：上游目录是「支持哪些」，能不能调通靠探测。
+	usable := make([]string, 0, len(latest))
 	for _, m := range latest {
+		if !TraeModelProbed(account.Platform, m) || TraeModelAvailable(account.Platform, m) {
+			usable = append(usable, m)
+		}
+	}
+	mapping := make(map[string]any, len(usable))
+	for _, m := range usable {
 		mapping[m] = m
 	}
 	account.Credentials["model_mapping"] = mapping
 
+	// extra 里的目录缓存保留**上游支持的全部模型**——「同步上游支持的模型」要的
+	// 就是这个全集；「同步最新支持模型」与模型广场读的是探测后的可用集合。
 	if err := s.persistWorkBuddyModels(ctx, account, latest); err != nil {
 		slog.Warn("workbuddy_models_cache_persist_failed", "account_id", account.ID, "error", err)
 	}
@@ -140,4 +154,5 @@ func (s *AccountTestService) SyncWorkBuddyChannelModels(ctx context.Context, cha
 	s.syncChannelPricingModels(ctx, platform, accounts)
 	return change
 }
+
 

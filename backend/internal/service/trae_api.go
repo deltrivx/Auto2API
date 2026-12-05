@@ -272,6 +272,12 @@ func parseTraeModelCatalog(raw []byte) []traeModel {
 			if name == "" {
 				continue
 			}
+			// 自定义模型占位符不是平台可调用的模型：上游在 show_custom_model=true
+			// 时把它们一并返回，但这些名字发出去一律 502。留在目录里只会让
+			// model_mapping、模型广场与渠道定价混进发不出去的模型。
+			if traeIsCustomModelEntry(name, entry) {
+				continue
+			}
 			// 同一模型被多个 function 列出时取第一个（含 __dev 的）。
 			if _, dup := seen[name]; dup {
 				continue
@@ -529,4 +535,24 @@ func traeFunctionOf(credentials map[string]any, model string) string {
 		}
 	}
 	return ""
+}
+
+// traeIsCustomModelEntry 判断一个目录条目是否为自定义模型占位符。
+//
+// 上游对「用户自建模型」用 custom_model_ 前缀命名，并在条目或 display_config 上
+// 打 is_custom_model=true。这类条目不属于平台可调用的模型目录，与 Magpie 的
+// 过滤口径一致。
+func traeIsCustomModelEntry(name string, entry map[string]any) bool {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), "custom_model") {
+		return true
+	}
+	if v, ok := entry["is_custom_model"].(bool); ok && v {
+		return true
+	}
+	if dc, ok := entry["display_config"].(map[string]any); ok {
+		if v, ok := dc["is_custom_model"].(bool); ok && v {
+			return true
+		}
+	}
+	return false
 }

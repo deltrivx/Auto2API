@@ -570,7 +570,22 @@ func traeCacheInt64(v any) int64 {
 // 拉取并刷新缓存，两者数据源分离，与 WorkBuddy 的行为一致。
 func TraeAccountModels(ctx context.Context, account *Account) []TraeAccountModel {
 	_ = ctx
-	return TraeCachedModels(account)
+	cached := TraeCachedModels(account)
+	// 缓存是**上游支持的全部模型**；这里要的是**当前实际能用**的模型。
+	// 上游目录不带可用性标记（实测 is_invisible_to_user 与能否调用不对应：
+	// glm-5.4 在目录里可见却一律 502），只能按探测结果过滤。
+	// 未探测过的新模型仍保留，避免上线后要等一轮探测才出现在广场上。
+	avail := TraeModelAvailabilityOf(account)
+	if len(avail) == 0 {
+		return cached
+	}
+	out := make([]TraeAccountModel, 0, len(cached))
+	for _, m := range cached {
+		if v, probed := avail[lowerASCII(m.ID)]; !probed || v {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // TraeCreditsSnapshot 读取账号额度（原生单位），供积分明细接口使用。
@@ -581,3 +596,4 @@ func TraeCreditsSnapshot(ctx context.Context, account *Account) (*TraeCredits, e
 	}
 	return fetchTraeCredits(ctx, site, token)
 }
+

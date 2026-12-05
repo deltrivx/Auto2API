@@ -459,11 +459,11 @@ func (s *ModelPlazaService) lookupOfficialPricing(ctx context.Context, modelName
 // 只要组内有可调度账号就以其 model_mapping 并集为准；一个都没有时返回 nil，
 // 由调用方保留渠道声明的模型列表。
 func (s *ModelPlazaService) groupUsableModels(ctx context.Context, groupID int64) map[string]bool {
-	// 用 ListByGroup 而不是 ListSchedulableByGroupID：后者只返回
-	// status=active AND schedulable=true 的账号，账号被禁用后返回空，
-	// 与「分组没绑账号」无法区分。前者是明确的不可用（应清空模型），
-	// 后者保留渠道声明仍有参考价值（管理员还没配账号）。
-	accounts, err := s.accountRepo.ListByGroup(ctx, groupID)
+	// 用 ListAllWithFilters（status 传空 = 不过滤状态）而不是
+	// ListSchedulableByGroupID / ListByGroup：后两者都写死 status=active，
+	// 账号被禁用后返回空，与「分组没绑账号」无法区分。前者是明确的不可用
+	// （应清空模型），后者保留渠道声明仍有参考价值（管理员还没配账号）。
+	accounts, err := s.accountRepo.ListAllWithFilters(ctx, "", "", "", "", groupID, "")
 	if err != nil || len(accounts) == 0 {
 		return nil
 	}

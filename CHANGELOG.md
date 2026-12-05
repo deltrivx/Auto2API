@@ -4,6 +4,27 @@
 
 > 说明：v1.0.7 – v1.2.16 的条目缺失，此处从 v1.2.17 起重新按版本记录。
 
+## v1.2.58
+
+修正 Trae 用量虚高、模型不可用误报 502，以及模型广场与仪表盘的单位/排版问题。
+
+- 后端：新增 `trae_billing_usage.go`，在一次对话结束后按 `session_id` 向 Trae 商业
+  用量端点（`/api/v1/commercial/get_session_usage`）读取已结算的 credits 与真实
+  token 计数，替代原先的本地估算。Trae 的 SSE `token_usage` 常报 0，原兜底用
+  `traeEstimatePromptTokens(body)` 把整段请求体算进输入，单次请求被记成 35 万
+  token，平台记账比上游实际扣减高出约 4.75 倍
+- 后端：新增 `trae_model_unavailable.go`，识别上游「the model X is not available
+  to this account」，直接回 404 `model_not_found`。此前这类错误被包成账号级
+  failover，网关把池内账号逐个重试一遍后回含糊的 502
+- 后端：模型广场改为按分组内可调度账号的 `model_mapping` 并集过滤模型，不再按
+  渠道声明的 `SupportedModels` 全量展示（上游对部分账号收起的模型会出现在广场上，
+  实际调用却失败）；分组未绑账号时保留渠道声明
+- 前端：管理员仪表盘的消费金额统一带美元符号，新增 `formatUSD`；「实际消费」标签
+  由「积分」改为「美元」，与渲染单位一致（平台内部 cost 与 LiteLLM 定价同源，
+  1 美元 = 100 积分只是 Trae 额度的展示折算率）
+- 前端：模型广场价格表改 `table-fixed` 并重新分配列宽（合计 100%），长模型名截断
+  不换行、徽章 `shrink-0`，消除同一屏里行宽忽宽忽窄、模型名换行的问题
+
 ## v1.2.56
 
 为 WorkBuddy / Trae 补上后台 token 自动刷新，并去掉 Trae 账号编辑里语义重复的模型同步按钮。

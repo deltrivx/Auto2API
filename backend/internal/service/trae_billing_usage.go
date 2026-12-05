@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -159,6 +160,84 @@ func toFloat(v any) (float64, bool) {
 	return 0, false
 }
 
+// traeBillingBaseline 记住一次会话上一次读到的累计值。
+//
+// Trae 把一次会话的多个轮次记在同一条记录里，读数是累计值。本轮用量取本次读数
+// 与上次读数之差，否则每轮都会把整个会话的历史用量重复记一遍。
+var traeBillingBaseline = struct {
+	sync.Mutex
+	readings map[string]traeSettledUsage
+}{readings: map[string]traeSettledUsage{}}
+
+// traeBillingTotal 是读数的可比较总量：任何一项前进都算前进。
+func traeBillingTotal(u traeSettledUsage) float64 {
+	return u.Credits + float64(u.InputTokens) + float64(u.OutputTokens) + float64(u.CacheReadTokens)
+}
+
+// traeTurnShare 返回这一轮在会话累计里占的份额。
+//
+// 没有基线时（插件首次读到该会话）：只有当记录里恰好只有本轮自己的用量时才返回，
+// 否则把它当作基线，本轮不报——避免把整段历史当成这一轮的消耗。
+// 有基线时：取差值；读数回退说明换了周期，重置基线后本轮不报。
+func traeTurnShare(key string, now traeSettledUsage, askedPrompt, wroteCompletion int) *traeSettledUsage {
+	traeBillingBaseline.Lock()
+	defer traeBillingBaseline.Unlock()
+	before, had := traeBillingBaseline.readings[key]
+	traeBillingBaseline.readings[key] = now
+
+	if !had {
+		// 只有本轮自己的 prompt 与 reply 时，这条记录就是本轮的。
+		if askedPrompt > 0 && now.InputTokens > 0 {
+			diff := now.InputTokens - askedPrompt
+			if diff < 0 {
+				diff = -diff
+			}
+			allow := askedPrompt / 50 // 2% 容差，且不少于 64 token
+			if allow < 64 {
+				allow = 64
+			}
+			if diff <= allow && (now.OutputTokens == 0 || now.OutputTokens <= wroteCompletion+64) {
+				out := now
+				return &out
+			}
+		}
+		return nil
+	}
+
+	nowTotal := traeBillingTotal(now)
+	beforeTotal := traeBillingTotal(before)
+	if nowTotal < beforeTotal {
+		// 读数回退：新的周期或重置，不是本轮的份额。
+		return nil
+	}
+	if nowTotal == beforeTotal {
+		// 记录还没写进这一轮。
+		return nil
+	}
+	out := traeSettledUsage{
+		Credits:        now.Credits - before.Credits,
+		InputTokens:    now.InputTokens - before.InputTokens,
+		OutputTokens:   now.OutputTokens - before.OutputTokens,
+		CacheReadTokens: now.CacheReadTokens - before.CacheReadTokens,
+	}
+	if out.Credits < 0 {
+		out.Credits = 0
+	}
+	if out.InputTokens < 0 {
+		out.InputTokens = 0
+	}
+	if out.OutputTokens < 0 {
+		out.OutputTokens = 0
+	}
+	if out.CacheReadTokens < 0 {
+		out.CacheReadTokens = 0
+	}
+	if !out.usable() {
+		return nil
+	}
+	return &out
+}
+
 // fetchTraeSettledUsage 向计费端点查询一次已结算用量。
 func fetchTraeSettledUsage(ctx context.Context, host, token, sessionID string) (*traeSettledUsage, error) {
 	if host == "" || token == "" || sessionID == "" {
@@ -199,7 +278,7 @@ func fetchTraeSettledUsage(ctx context.Context, host, token, sessionID string) (
 // traeSettledUsageFor 重试查询一次对话的结算用量。
 //
 // 记录是异步落库的，头几次可能拿到空信封；全部拿不到返回 nil，由调用方回退估算。
-func traeSettledUsageFor(ctx context.Context, region, token, sessionID string) *traeSettledUsage {
+func traeSettledUsageFor(ctx context.Context, region, token, sessionID, baselineKey string, askedPrompt, wroteCompletion int) *traeSettledUsage {
 	host := traeBillingHostFor(region)
 	if host == "" {
 		log.Printf("[trae-billing] region=%q 无结算端点，跳过", region)
@@ -209,6 +288,7 @@ func traeSettledUsageFor(ctx context.Context, region, token, sessionID string) *
 		log.Printf("[trae-billing] 缺少参数 token=%d session=%q", len(token), sessionID)
 		return nil
 	}
+	var last *traeSettledUsage
 	for i := 0; i < traeBillingAttempts; i++ {
 		if i > 0 {
 			select {
@@ -222,14 +302,24 @@ func traeSettledUsageFor(ctx context.Context, region, token, sessionID string) *
 			log.Printf("[trae-billing] 第 %d 次查询失败: %v", i+1, err)
 			continue
 		}
-		if usage.usable() {
-			log.Printf("[trae-billing] 第 %d 次命中 credits=%.4f in=%d out=%d cache=%d",
-				i+1, usage.Credits, usage.InputTokens, usage.OutputTokens, usage.CacheReadTokens)
-			return usage
+		if !usage.usable() {
+			log.Printf("[trae-billing] 第 %d 次记录为空，继续等待", i+1)
+			continue
 		}
-		log.Printf("[trae-billing] 第 %d 次记录为空，继续等待", i+1)
+		last = usage
+		if share := traeTurnShare(baselineKey, *usage, askedPrompt, wroteCompletion); share != nil {
+			log.Printf("[trae-billing] 第 %d 次命中本轮份额 credits=%.4f in=%d out=%d cache=%d（累计 credits=%.4f in=%d）",
+				i+1, share.Credits, share.InputTokens, share.OutputTokens, share.CacheReadTokens,
+				usage.Credits, usage.InputTokens)
+			return share
+		}
+		log.Printf("[trae-billing] 第 %d 次读数未前进或需作基线（累计 credits=%.4f in=%d out=%d）",
+			i+1, usage.Credits, usage.InputTokens, usage.OutputTokens)
 	}
-	log.Printf("[trae-billing] %d 次均未取到，回退估算", traeBillingAttempts)
+	if last != nil {
+		log.Printf("[trae-billing] %d 次均未取得本轮份额，沿用 SSE 计量", traeBillingAttempts)
+	}
 	return nil
 }
+
 

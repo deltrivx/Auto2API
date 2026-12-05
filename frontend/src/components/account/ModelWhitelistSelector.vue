@@ -103,6 +103,7 @@
     <!-- Quick Actions -->
     <div class="mb-4 flex flex-wrap gap-2">
       <button
+        v-if="showFillRelated"
         type="button"
         @click="fillRelated"
         class="rounded-lg border border-blue-200 px-3 py-1.5 text-sm text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-900/30"
@@ -226,6 +227,17 @@ const normalizedPlatforms = computed(() => {
         .filter((platform): platform is string => Boolean(platform))
     )
   )
+})
+
+// Trae 的模型目录来自上游实时接口，账号落库缓存会随 token 刷新而过期；
+// 此时「同步最新支持模型」（读缓存、覆盖选择）与「同步上游支持的模型」
+// （实时拉取、增量并入）效果重合，只保留后者，避免两个按钮语义重复。
+const TRAE_PLATFORMS = ['trae_cn', 'trae_intl']
+const showFillRelated = computed(() => {
+  if (props.syncCredentials) {
+    return !TRAE_PLATFORMS.includes(props.syncCredentials.platform?.trim().toLowerCase() ?? '')
+  }
+  return !normalizedPlatforms.value.some(p => TRAE_PLATFORMS.includes(p))
 })
 
 const canSyncUpstream = computed(() => {

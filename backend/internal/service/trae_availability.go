@@ -259,6 +259,7 @@ func (s *AccountTestService) ProbeTraeChannelModels(ctx context.Context, platfor
 		}
 		ok := false
 		lastErr := ""
+		credOnly := true
 		for i := range usable {
 			success, errMsg := s.probeTraeModel(ctx, &usable[i], m)
 			if success {
@@ -266,6 +267,10 @@ func (s *AccountTestService) ProbeTraeChannelModels(ctx context.Context, platfor
 				break
 			}
 			lastErr = errMsg
+			// 登录态异常属于账号问题，不是模型不可用。
+			if errMsg != "登录态异常" && errMsg != "缺少登录态" {
+				credOnly = false
+			}
 		}
 		if ok {
 			recordTraeProbeSuccess(platform, m)
@@ -273,6 +278,14 @@ func (s *AccountTestService) ProbeTraeChannelModels(ctx context.Context, platfor
 		}
 		if lastErr == "" {
 			lastErr = "无可用账号"
+		}
+		// 全部账号都因凭据失败时，这是账号问题不是模型问题：账号重新授权后模型
+		// 就恢复可用。此时不标记模型不可用，否则渠道账号集体掉线会让模型从广场
+		// 上全部消失。凭据问题由账号健康检查与刷新机制处理。
+		if credOnly {
+			slog.Info("trae_probe_all_credentials_failed",
+				"platform", platform, "model", m, "reason", lastErr)
+			continue
 		}
 		if !recordTraeProbeFailure(platform, m, lastErr) {
 			slog.Info("trae_model_marked_unavailable",
@@ -292,3 +305,4 @@ func TraeAvailableModels(platform string, catalog []string) []string {
 	}
 	return out
 }
+

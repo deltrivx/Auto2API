@@ -79,10 +79,12 @@ func (s *AccountTestService) ensureChannelPricingModels(
 // 匹配不到就跳过补全，不影响账号侧的模型同步。
 func channelIDForPlatform(ctx context.Context, channelRepo ChannelRepository, platform string) int64 {
 	if channelRepo == nil || platform == "" {
+		slog.Warn("channel_id_lookup_skipped", "platform", platform, "repo_nil", channelRepo == nil)
 		return 0
 	}
 	channels, err := channelRepo.ListAll(ctx)
 	if err != nil {
+		slog.Warn("channel_id_lookup_failed", "platform", platform, "error", err)
 		return 0
 	}
 	for i := range channels {
@@ -91,9 +93,11 @@ func channelIDForPlatform(ctx context.Context, channelRepo ChannelRepository, pl
 			continue
 		}
 		if channelCoversPlatform(ch, platform) {
+			slog.Info("channel_id_lookup_hit", "platform", platform, "channel_id", ch.ID)
 			return ch.ID
 		}
 	}
+	slog.Warn("channel_id_lookup_miss", "platform", platform, "channels", len(channels))
 	return 0
 }
 
@@ -111,6 +115,18 @@ func channelCoversPlatform(ch *Channel, platform string) bool {
 		}
 	}
 	return false
+}
+
+// channelPricingPlatforms 返回渠道定价记录覆盖的平台（诊断用）。
+func channelPricingPlatforms(ch *Channel) []string {
+	if ch == nil {
+		return nil
+	}
+	out := make([]string, 0, len(ch.ModelPricing))
+	for i := range ch.ModelPricing {
+		out = append(out, ch.ModelPricing[i].Platform)
+	}
+	return out
 }
 
 // syncChannelPricingModels 把渠道下账号实际可用的模型补进渠道定价。
@@ -145,3 +161,4 @@ func (s *AccountTestService) syncChannelPricingModels(ctx context.Context, platf
 	}
 	s.ensureChannelPricingModels(ctx, s.channelRepo, channelID, models)
 }
+

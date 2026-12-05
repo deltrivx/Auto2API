@@ -2868,10 +2868,11 @@ func (h *AccountHandler) SyncChannelLatestModels(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	platforms := []string{"trae_cn", "trae_intl"}
+	// 四个渠道都支持：Trae 需要额外探测实际可用性，WorkBuddy 上游直接只返回可用模型。
+	platforms := []string{"trae_cn", "trae_intl", "workbuddy_cn", "workbuddy_intl"}
 	if p := strings.TrimSpace(req.Platform); p != "" {
-		if !service.IsTraePlatform(p) {
-			response.BadRequest(c, "仅 Trae 渠道支持批量同步最新支持模型")
+		if !service.IsTraePlatform(p) && !service.IsWorkBuddyAccount(&service.Account{Platform: p}) {
+			response.BadRequest(c, "仅 Trae / WorkBuddy 渠道支持批量同步最新支持模型")
 			return
 		}
 		platforms = []string{p}
@@ -2896,7 +2897,12 @@ func (h *AccountHandler) SyncChannelLatestModels(c *gin.Context) {
 		if len(accounts) == 0 {
 			continue
 		}
-		change := h.accountTestService.SyncTraeChannelModels(ctx, 0, platform, accounts)
+		var change *service.TraeCatalogChange
+		if service.IsTraePlatform(platform) {
+			change = h.accountTestService.SyncTraeChannelModels(ctx, 0, platform, accounts)
+		} else {
+			change = h.accountTestService.SyncWorkBuddyChannelModels(ctx, 0, platform, accounts)
+		}
 		if change == nil {
 			continue
 		}
@@ -3305,4 +3311,5 @@ func (h *AccountHandler) workBuddyUsageResponse(c *gin.Context, acc *service.Acc
 		},
 	})
 }
+
 

@@ -2848,6 +2848,70 @@ func (h *AccountHandler) SyncUpstreamModels(c *gin.Context) {
 	response.Success(c, catalog)
 }
 
+// SyncChannelLatestModels 按渠道把所有账号的模型目录对齐到上游最新。
+//
+// POST /api/v1/admin/accounts/models/sync-channel
+// body: {"platform": "trae_cn"}  —— 可选，省略时同步全部 Trae 渠道。
+//
+// 与单账号的「同步上游支持的模型」不同：这里会把上游目录写回每个账号的
+// model_mapping / model_dev_names / model_functions 并落库，使模型广场、渠道
+// 定价与账号实际能力保持一致，避免账号多了要逐个手动点。
+func (h *AccountHandler) SyncChannelLatestModels(c *gin.Context) {
+	var req struct {
+		Platform string `json:"platform"`
+	}
+	_ = c.ShouldBindJSON(&req)
+
+	if h.accountTestService == nil {
+		response.InternalError(c, "Account test service is not configured")
+		return
+	}
+
+	ctx := c.Request.Context()
+	platforms := []string{"trae_cn", "trae_intl"}
+	if p := strings.TrimSpace(req.Platform); p != "" {
+		if !service.IsTraePlatform(p) {
+			response.BadRequest(c, "仅 Trae 渠道支持批量同步最新支持模型")
+			return
+		}
+		platforms = []string{p}
+	}
+
+	type channelResult struct {
+		Platform string   `json:"platform"`
+		Total    int      `json:"total"`
+		Failed   int      `json:"failed"`
+		Added    []string `json:"added"`
+		Removed  []string `json:"removed"`
+	}
+	results := make([]channelResult, 0, len(platforms))
+
+	for _, platform := range platforms {
+		accounts, err := h.adminService.ListAccountsForSchedulerScoreFilter(ctx, platform, "", "", "", 0, "")
+		if err != nil {
+			slog.Warn("sync_channel_latest_models_list_failed", "platform", platform, "error", err)
+			response.Error(c, http.StatusBadGateway, "读取账号失败: "+err.Error())
+			return
+		}
+		if len(accounts) == 0 {
+			continue
+		}
+		change := h.accountTestService.SyncTraeChannelModels(ctx, 0, platform, accounts)
+		if change == nil {
+			continue
+		}
+		results = append(results, channelResult{
+			Platform: platform,
+			Total:    change.Total,
+			Failed:   change.Failed,
+			Added:    change.Added,
+			Removed:  change.Removed,
+		})
+	}
+
+	response.Success(c, gin.H{"channels": results})
+}
+
 // SyncUpstreamModelsPreview handles syncing live supported models using provided credentials (no account ID needed).
 // POST /api/v1/admin/accounts/models/sync-upstream-preview
 func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
@@ -3241,3 +3305,4 @@ func (h *AccountHandler) workBuddyUsageResponse(c *gin.Context, acc *service.Acc
 		},
 	})
 }
+

@@ -31,10 +31,6 @@ type ChannelCatalogSyncService struct {
 	accountRepo AccountRepository
 	test        *AccountTestService
 	announce    *AnnouncementService
-	// channelRepo 用于把上游新增的模型补进渠道定价，否则模型广场按渠道的
-	// SupportedModels 枚举时看不到这些模型（实测 WorkBuddy 账号有 21 个可用
-	// 模型，广场只显示 13 个）。
-	channelRepo ChannelRepository
 }
 
 // NewChannelCatalogSyncService 创建渠道目录同步服务。
@@ -42,13 +38,11 @@ func NewChannelCatalogSyncService(
 	accountRepo AccountRepository,
 	test *AccountTestService,
 	announce *AnnouncementService,
-	channelRepo ChannelRepository,
 ) *ChannelCatalogSyncService {
 	return &ChannelCatalogSyncService{
 		accountRepo: accountRepo,
 		test:        test,
 		announce:    announce,
-		channelRepo: channelRepo,
 	}
 }
 
@@ -95,38 +89,6 @@ func (s *ChannelCatalogSyncService) SyncAll(ctx context.Context) []*traeCatalogC
 	return out
 }
 
-// syncChannelPricing 把渠道下账号实际可用的模型补进渠道定价列表。
-//
-// 只补缺失的模型名，价格字段留空——没有价格就按现有兜底逻辑走，不会凭空计价；
-// 管理员补上价格后即刻生效。
-func (s *ChannelCatalogSyncService) syncChannelPricing(ctx context.Context, platform string, accounts []Account) {
-	if s == nil || s.channelRepo == nil || len(accounts) == 0 {
-		return
-	}
-	channelID := channelIDForPlatform(ctx, s.channelRepo, platform)
-	if channelID <= 0 {
-		return
-	}
-	// 账号实际可用的模型并集（model_mapping 已由渠道同步对齐到上游）。
-	union := make(map[string]bool, 128)
-	for i := range accounts {
-		acc := &accounts[i]
-		if acc.Status != StatusActive || !acc.Schedulable {
-			continue
-		}
-		for name := range traeMappingKeySet(acc.Credentials) {
-			union[name] = true
-		}
-	}
-	if len(union) == 0 {
-		return
-	}
-	models := make([]string, 0, len(union))
-	for m := range union {
-		models = append(models, m)
-	}
-	s.test.ensureChannelPricingModels(ctx, s.channelRepo, channelID, models)
-}
 
 // Notify 把一次渠道变化发成公告。
 func (s *ChannelCatalogSyncService) Notify(ctx context.Context, change *traeCatalogChange) {

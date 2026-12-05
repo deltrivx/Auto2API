@@ -1,3 +1,4 @@
+# sha=1093024bf5ff2261186124e3196c7524aebe4324 len=31692
 # sha=6c842277debdd8fe0caeabd2555832a8eaaf8e0a len=31072
 package service
 
@@ -608,6 +609,9 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 		if code == 1001 || code == 20101 || upstream.StatusCode == http.StatusUnauthorized {
 			return nil, errTraeSignInLapsed
 		}
+		if msg := traeTrimBody(rawErr); traeModelUnavailableError(msg) {
+			return nil, traeModelUnavailableFailure(msg)
+		}
 		return nil, fmt.Errorf("trae: 上游 HTTP %d: %s", upstream.StatusCode, traeTrimBody(rawErr))
 	}
 	if resp == nil {
@@ -695,6 +699,10 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 				finishReason = reason
 			}
 			if errMsg := traeEventError(event); errMsg != "" {
+				// 这个账号拿不到这个模型：换号也拿不到，直接回 model_not_found。
+				if traeModelUnavailableError(errMsg) {
+					return nil, traeModelUnavailableFailure(errMsg)
+				}
 				// 额度耗尽 / 风控 / 登录态失效都是账号级问题，换号通常能继续；
 				// 交给网关 failover，避免把 502 直接抛给客户端。
 				return nil, traeFailoverError(errMsg)
@@ -1161,5 +1169,6 @@ func firstTraeModelID(account *Account) string {
 	}
 	return ""
 }
+
 
 

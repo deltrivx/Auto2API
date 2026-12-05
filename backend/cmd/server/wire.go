@@ -34,6 +34,10 @@ type Application struct {
 	CreditSync *service.WorkBuddyCreditSyncService
 	// TraeCreditSync 定时汇总 Trae 各账号额度（国内站积分 / 国际站美元）。
 	TraeCreditSync *service.TraeCreditSyncService
+	// CatalogSync 定时把各渠道账号的模型目录对齐到上游最新，并在模型集合
+	// 变化时发公告。账号一多靠手动逐个同步必然落后，模型广场与渠道定价
+	// 都会跟着缺。
+	CatalogSync *service.ChannelCatalogSyncService
 }
 
 func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
@@ -422,3 +426,4 @@ func provideCleanup(
 		}
 	}
 }
+

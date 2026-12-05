@@ -55,7 +55,7 @@ export default {
       accountCost: 'Cost',
       noDataAvailable: 'No data available',
       recentUsage: 'Recent Usage',
-      actualSpending: 'Actual spending (credits)',
+      actualSpending: 'Actual spending (USD)',
       viewModelDistribution: 'Model Distribution',
       viewSpendingRanking: 'User Spending Ranking',
       spendingRankingTitle: 'User Spending Ranking',
@@ -1340,3 +1340,4 @@ export default {
 
     // Available Channels (aggregated read-only view)
 }
+

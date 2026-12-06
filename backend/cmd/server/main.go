@@ -189,6 +189,12 @@ func runMainServer() {
 		defer cancelCatalog()
 		app.CatalogSync.Start(catalogCtx)
 	}
+	// 渠道与账号联动：没有可调度账号的渠道不展示、也不继续监控。
+	if app.ChannelAccountSync != nil {
+		acctSyncCtx, cancelAcctSync := context.WithCancel(context.Background())
+		defer cancelAcctSync()
+		app.ChannelAccountSync.Start(acctSyncCtx)
+	}
 	defer app.Cleanup()
 	if app.PromptAudit != nil {
 		if err := app.PromptAudit.Start(context.Background()); err != nil {

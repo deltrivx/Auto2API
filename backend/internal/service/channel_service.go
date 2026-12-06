@@ -165,6 +165,9 @@ type ChannelService struct {
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	pricingService       *PricingService // 用于「可用渠道」展示时回落到全局定价；可为 nil（测试场景）
 	cachePubSub          ChannelCachePubSub
+	// accountRepo 用于判断渠道下是否有可调度账号：没有账号的渠道不展示给用户
+	// （列出来也调不通）。可为 nil（测试场景），此时不过滤。
+	accountRepo AccountRepository
 
 	cache   atomic.Value // *channelCache
 	cacheSF singleflight.Group
@@ -174,6 +177,7 @@ type ChannelService struct {
 // pricingService 仅供 ListAvailable 在渠道未配置定价时回落到全局 LiteLLM 数据；
 // 计费热路径走独立的 ModelPricingResolver，与此参数无关。可传 nil。
 func NewChannelService(repo ChannelRepository, groupRepo GroupRepository, authCacheInvalidator APIKeyAuthCacheInvalidator, pricingService *PricingService, cachePubSub ChannelCachePubSub) *ChannelService {
+	// accountRepo 由 SetAccountRepository 注入（wire 侧避免循环依赖）。
 	s := &ChannelService{
 		repo:                 repo,
 		groupRepo:            groupRepo,
@@ -1252,4 +1256,11 @@ type UpdateChannelInput struct {
 	FeaturesConfig             map[string]any
 	ApplyPricingToAccountStats *bool
 	AccountStatsPricingRules   *[]AccountStatsPricingRule
+}
+
+// SetAccountRepository 注入账号仓库，供「可用渠道」判断渠道下是否有可调度账号。
+func (s *ChannelService) SetAccountRepository(repo AccountRepository) {
+	if s != nil {
+		s.accountRepo = repo
+	}
 }

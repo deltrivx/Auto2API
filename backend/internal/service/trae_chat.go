@@ -701,10 +701,10 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 				if traeModelUnavailableError(errMsg) {
 					return nil, traeModelUnavailableFailure(errMsg)
 				}
-				// 额度耗尽：把这个账号移出调度池直到额度重置，否则它会被反复
-				// 选中、白白消耗 failover 次数（实测 3 个账号额度为 0 仍在池里）。
-				if traeQuotaExhaustedError(errMsg) {
-					markTraeQuotaExhausted(ctx, s.accountRepo, account)
+				// 触发用量限制：短时避让，让其他账号先服务，到点自动恢复。
+				// 这不是额度耗尽——账号 available 仍有余额，凌晨就恢复。
+				if traeRateLimitedError(errMsg) {
+					markTraeRateLimited(ctx, s.accountRepo, account)
 				}
 				// 额度耗尽 / 风控 / 登录态失效都是账号级问题，换号通常能继续；
 				// 交给网关 failover，避免把 502 直接抛给客户端。
@@ -731,8 +731,8 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 			finishReason = reason
 		}
 		if errMsg := traeEventError(event); errMsg != "" {
-			if traeQuotaExhaustedError(errMsg) {
-				markTraeQuotaExhausted(ctx, s.accountRepo, account)
+			if traeRateLimitedError(errMsg) {
+				markTraeRateLimited(ctx, s.accountRepo, account)
 			}
 			// 额度耗尽 / 风控 / 登录态失效都是账号级问题，换号通常能继续；
 			// 交给网关 failover，避免把 502 直接抛给客户端。
@@ -1190,6 +1190,7 @@ func firstTraeModelID(account *Account) string {
 	}
 	return ""
 }
+
 
 
 

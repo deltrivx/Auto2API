@@ -1143,6 +1143,12 @@ func (s *AccountTestService) testTraeAccountConnection(c *gin.Context, account *
 				_ = resp.Body.Close()
 				return s.sendErrorAndEnd(c, msg)
 			}
+			// 与转发链路一致：先判是否为正文事件。不加这层过滤会把 error /
+			// usage / done 等事件里的同名字段当正文取出来，导致账号明明可用
+			// （网关调用 200）却被判成「上游未返回文本内容」。
+			if !traeIsAnswerEvent(event) {
+				continue
+			}
 			if text := traeDeltaText(event); text != "" {
 				content.WriteString(text)
 				s.sendEvent(c, TestEvent{Type: "content", Text: text})
@@ -1176,6 +1182,7 @@ func firstTraeModelID(account *Account) string {
 	}
 	return ""
 }
+
 
 
 

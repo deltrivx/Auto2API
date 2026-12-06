@@ -143,6 +143,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	channelRepository := repository.NewChannelRepository(db)
 	channelCachePubSub := repository.NewChannelCache(redisClient)
 	channelService := service.NewChannelService(channelRepository, groupRepository, apiKeyAuthCacheInvalidator, pricingService, channelCachePubSub)
+	channelService.SetAccountRepository(accountRepository)
 	modelPricingResolver := service.NewModelPricingResolver(channelService, billingService)
 	compositeModelRouteRepository := repository.NewCompositeModelRouteRepository(client)
 	compositeRouteResolver := service.NewCompositeRouteResolver(compositeModelRouteRepository)
@@ -167,6 +168,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	announcementHandler := handler.NewAnnouncementHandler(announcementService)
 	channelMonitorRepository := repository.NewChannelMonitorRepository(client, db)
 	channelMonitorService := service.ProvideChannelMonitorService(channelMonitorRepository, secretEncryptor, settingService)
+	channelAccountSyncService := service.NewChannelAccountSyncService(channelRepository, groupRepository, accountRepository, channelMonitorRepository, channelMonitorService)
 	channelMonitorUserHandler := handler.NewChannelMonitorUserHandler(channelMonitorService, settingService)
 	channelMonitorV2Repository := repository.NewChannelMonitorV2Repository(db)
 	channelMonitorV2Service := service.ProvideChannelMonitorV2Service(channelMonitorV2Repository, settingService)
@@ -338,6 +340,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		TraeCreditSync:       traeCreditSyncService,
 		ChannelMonitorRunner: channelMonitorRunner,
 		CatalogSync:          channelCatalogSyncService,
+		ChannelAccountSync:   channelAccountSyncService,
 	}
 	return application, nil
 }
@@ -360,6 +363,8 @@ type Application struct {
 	// CatalogSync 定时把各渠道账号的模型目录对齐到上游最新，并在模型集合
 	// 变化时发公告。
 	CatalogSync *service.ChannelCatalogSyncService
+	// ChannelAccountSync 按渠道下是否有可调度账号联动展示与监控。
+	ChannelAccountSync *service.ChannelAccountSyncService
 }
 
 func providePrivacyClientFactory() service.PrivacyClientFactory {

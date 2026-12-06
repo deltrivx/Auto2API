@@ -79,6 +79,10 @@ func (s *ChannelService) ListAvailable(ctx context.Context) ([]AvailableChannel,
 		}
 	}
 
+	// 渠道下没有可调度账号时不展示：用户看到的是一整列调不通的渠道与模型。
+	// 取不到账号仓库（测试场景）时不过滤，保持原有行为。
+	groupHasAccount := s.groupSchedulableAccountFlags(ctx, groupByID)
+
 	out := make([]AvailableChannel, 0, len(channels))
 	for i := range channels {
 		ch := &channels[i]
@@ -86,6 +90,19 @@ func (s *ChannelService) ListAvailable(ctx context.Context) ([]AvailableChannel,
 		for _, gid := range ch.GroupIDs {
 			if ref, ok := groupByID[gid]; ok {
 				groups = append(groups, ref)
+			}
+		}
+		// 该渠道关联的分组全部没有可调度账号 → 隐藏。
+		if groupHasAccount != nil {
+			visible := false
+			for _, gid := range ch.GroupIDs {
+				if groupHasAccount[gid] {
+					visible = true
+					break
+				}
+			}
+			if !visible {
+				continue
 			}
 		}
 		sort.SliceStable(groups, func(i, j int) bool { return groups[i].Name < groups[j].Name })
@@ -210,4 +227,30 @@ func nonZeroPtr(v float64) *float64 {
 		return nil
 	}
 	return &v
+}
+
+// groupSchedulableAccountFlags 返回每个分组是否有可调度账号。
+//
+// 供「可用渠道」与模型广场过滤：没有账号的渠道列出来也调不通。
+// accountRepo 为 nil（测试场景）时返回 nil，调用方据此跳过过滤。
+func (s *ChannelService) groupSchedulableAccountFlags(ctx context.Context, groupByID map[int64]AvailableGroupRef) map[int64]bool {
+	if s == nil || s.accountRepo == nil {
+		return nil
+	}
+	out := make(map[int64]bool, len(groupByID))
+	for gid := range groupByID {
+		accounts, err := s.accountRepo.ListSchedulableByGroupID(ctx, gid)
+		if err != nil {
+			// 查询失败时保守放行，避免因一次抖动把正常渠道隐藏掉。
+			out[gid] = true
+			continue
+		}
+		for i := range accounts {
+			if accounts[i].Status == StatusActive && accounts[i].Schedulable {
+				out[gid] = true
+				break
+			}
+		}
+	}
+	return out
 }

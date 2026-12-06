@@ -1139,6 +1139,9 @@ func (s *AccountTestService) testTraeAccountConnection(c *gin.Context, account *
 			if err := json.Unmarshal([]byte(payloadText), &event); err != nil {
 				continue
 			}
+			if os.Getenv("TRAE_DEBUG_TEST") == "1" {
+				log.Printf("[trae-test-debug] %s", payloadText[:min(len(payloadText), 400)])
+			}
 			if msg := traeEventError(event); msg != "" {
 				_ = resp.Body.Close()
 				return s.sendErrorAndEnd(c, msg)
@@ -1182,6 +1185,7 @@ func firstTraeModelID(account *Account) string {
 	}
 	return ""
 }
+
 
 
 

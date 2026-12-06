@@ -38,6 +38,9 @@ type Application struct {
 	// 变化时发公告。账号一多靠手动逐个同步必然落后，模型广场与渠道定价
 	// 都会跟着缺。
 	CatalogSync *service.ChannelCatalogSyncService
+	// ChannelAccountSync 按渠道下是否有可调度账号联动：没有账号的渠道
+	// 不展示给用户、也不继续监控（有账号后自动恢复）。
+	ChannelAccountSync *service.ChannelAccountSyncService
 }
 
 func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {

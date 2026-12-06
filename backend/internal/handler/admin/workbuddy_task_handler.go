@@ -593,3 +593,59 @@ func (h *WorkBuddyTaskHandler) WithTraeCreditSync(sync *service.TraeCreditSyncSe
 	h.traeCreditSync = sync
 	return h
 }
+
+// traeAccounts 返回全部 Trae 账号（签到任务按平台整体执行）。
+func (h *WorkBuddyTaskHandler) traeAccounts(c *gin.Context) ([]*service.Account, bool) {
+	accounts, err := h.adminService.ListAccountsForSchedulerScoreFilter(
+		c.Request.Context(), "trae_cn", "", "", "", 0, "")
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return nil, false
+	}
+	out := make([]*service.Account, 0, len(accounts))
+	for i := range accounts {
+		out = append(out, &accounts[i])
+	}
+	return out, true
+}
+
+// TraeCheckinBoard 返回 Trae 国内版的签到看板。
+// GET /admin/workbuddy/trae/checkin/board
+func (h *WorkBuddyTaskHandler) TraeCheckinBoard(c *gin.Context) {
+	accounts, ok := h.traeAccounts(c)
+	if !ok {
+		return
+	}
+	response.Success(c, service.TraeCheckinBoardOf(c.Request.Context(), accounts))
+}
+
+// TraeCheckinRun 对全部 Trae 国内版账号执行签到。
+// POST /admin/workbuddy/trae/checkin/run
+func (h *WorkBuddyTaskHandler) TraeCheckinRun(c *gin.Context) {
+	accounts, ok := h.traeAccounts(c)
+	if !ok {
+		return
+	}
+	response.Success(c, service.TraeRunCheckinOnAccounts(c.Request.Context(), accounts))
+}
+
+// TraeCheckinRunSingle 对单个 Trae 账号执行签到。
+// POST /admin/workbuddy/trae/accounts/:id/checkin/run
+func (h *WorkBuddyTaskHandler) TraeCheckinRunSingle(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		response.BadRequest(c, "账号 ID 无效")
+		return
+	}
+	account, err := h.adminService.GetAccount(c.Request.Context(), id)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if !service.IsTraePlatform(account.Platform) {
+		response.BadRequest(c, "该账号不是 Trae 平台")
+		return
+	}
+	summary := service.TraeRunCheckinOnAccounts(c.Request.Context(), []*service.Account{account})
+	response.Success(c, summary)
+}

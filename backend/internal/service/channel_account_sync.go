@@ -29,7 +29,7 @@ type channelAccountState struct {
 }
 
 // channelAccountSyncService 负责渠道展示与监控的联动。
-type channelAccountSyncService struct {
+type ChannelAccountSyncService struct {
 	channelRepo ChannelRepository
 	groupRepo   GroupRepository
 	accountRepo AccountRepository
@@ -45,8 +45,8 @@ func NewChannelAccountSyncService(
 	accountRepo AccountRepository,
 	monitorRepo ChannelMonitorRepository,
 	monitorService *ChannelMonitorService,
-) *channelAccountSyncService {
-	return &channelAccountSyncService{
+) *ChannelAccountSyncService {
+	return &ChannelAccountSyncService{
 		channelRepo:    channelRepo,
 		groupRepo:      groupRepo,
 		accountRepo:    accountRepo,
@@ -59,7 +59,7 @@ func NewChannelAccountSyncService(
 const ChannelAccountSyncInterval = 5 * time.Minute
 
 // Start 启动定时联动检查。
-func (s *channelAccountSyncService) Start(ctx context.Context) {
+func (s *ChannelAccountSyncService) Start(ctx context.Context) {
 	if s == nil || s.accountRepo == nil || s.channelRepo == nil {
 		return
 	}
@@ -82,7 +82,7 @@ func (s *channelAccountSyncService) Start(ctx context.Context) {
 // channelHasSchedulableAccount 判断某渠道下是否存在可调度账号。
 //
 // 渠道 → 分组 → 账号：渠道关联的任一分组里有可调度账号就算有。
-func (s *channelAccountSyncService) channelHasSchedulableAccount(ctx context.Context, channelID int64) bool {
+func (s *ChannelAccountSyncService) channelHasSchedulableAccount(ctx context.Context, channelID int64) bool {
 	groupIDs, err := s.channelRepo.GetGroupIDs(ctx, channelID)
 	if err != nil || len(groupIDs) == 0 {
 		return false
@@ -102,7 +102,7 @@ func (s *channelAccountSyncService) channelHasSchedulableAccount(ctx context.Con
 }
 
 // SyncOnce 跑一轮联动：停用无账号渠道的监控，恢复有账号渠道的监控。
-func (s *channelAccountSyncService) SyncOnce(ctx context.Context) {
+func (s *ChannelAccountSyncService) SyncOnce(ctx context.Context) {
 	if s == nil || s.monitorRepo == nil {
 		return
 	}
@@ -164,7 +164,7 @@ func (s *channelAccountSyncService) SyncOnce(ctx context.Context) {
 }
 
 // disableMonitor 停用一个监控记录。
-func (s *channelAccountSyncService) disableMonitor(ctx context.Context, m *ChannelMonitor) error {
+func (s *ChannelAccountSyncService) disableMonitor(ctx context.Context, m *ChannelMonitor) error {
 	if m == nil {
 		return nil
 	}
@@ -180,7 +180,7 @@ func (s *channelAccountSyncService) disableMonitor(ctx context.Context, m *Chann
 }
 
 // enableMonitor 恢复一个监控记录。
-func (s *channelAccountSyncService) enableMonitor(ctx context.Context, m *ChannelMonitor) error {
+func (s *ChannelAccountSyncService) enableMonitor(ctx context.Context, m *ChannelMonitor) error {
 	if m == nil {
 		return nil
 	}
@@ -196,6 +196,6 @@ func (s *channelAccountSyncService) enableMonitor(ctx context.Context, m *Channe
 // ChannelVisible 判断渠道是否应展示给用户。
 //
 // 无可调度账号的渠道不展示：用户看到的是一整列调不通的渠道与模型。
-func (s *channelAccountSyncService) ChannelVisible(ctx context.Context, channelID int64) bool {
+func (s *ChannelAccountSyncService) ChannelVisible(ctx context.Context, channelID int64) bool {
 	return s.channelHasSchedulableAccount(ctx, channelID)
 }

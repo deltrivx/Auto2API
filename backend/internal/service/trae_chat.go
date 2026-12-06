@@ -701,6 +701,11 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 				if traeModelUnavailableError(errMsg) {
 					return nil, traeModelUnavailableFailure(errMsg)
 				}
+				// 额度耗尽：把这个账号移出调度池直到额度重置，否则它会被反复
+				// 选中、白白消耗 failover 次数（实测 3 个账号额度为 0 仍在池里）。
+				if traeQuotaExhaustedError(errMsg) {
+					markTraeQuotaExhausted(ctx, s.accountRepo, account)
+				}
 				// 额度耗尽 / 风控 / 登录态失效都是账号级问题，换号通常能继续；
 				// 交给网关 failover，避免把 502 直接抛给客户端。
 				return nil, traeFailoverError(errMsg)
@@ -726,6 +731,9 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 			finishReason = reason
 		}
 		if errMsg := traeEventError(event); errMsg != "" {
+			if traeQuotaExhaustedError(errMsg) {
+				markTraeQuotaExhausted(ctx, s.accountRepo, account)
+			}
 			// 额度耗尽 / 风控 / 登录态失效都是账号级问题，换号通常能继续；
 			// 交给网关 failover，避免把 502 直接抛给客户端。
 			return nil, traeFailoverError(errMsg)
@@ -1139,9 +1147,6 @@ func (s *AccountTestService) testTraeAccountConnection(c *gin.Context, account *
 			if err := json.Unmarshal([]byte(payloadText), &event); err != nil {
 				continue
 			}
-			if os.Getenv("TRAE_DEBUG_TEST") == "1" {
-				log.Printf("[trae-test-debug] %s", payloadText[:min(len(payloadText), 400)])
-			}
 			if msg := traeEventError(event); msg != "" {
 				_ = resp.Body.Close()
 				return s.sendErrorAndEnd(c, msg)
@@ -1185,6 +1190,7 @@ func firstTraeModelID(account *Account) string {
 	}
 	return ""
 }
+
 
 
 

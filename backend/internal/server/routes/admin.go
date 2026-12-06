@@ -440,6 +440,11 @@ func registerWorkBuddyOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		workbuddy.GET("/tasks/catalog", h.Admin.WorkBuddyTask.Catalog)
 		workbuddy.GET("/tasks/runs", h.Admin.WorkBuddyTask.Runs)
 		workbuddy.GET("/tasks/summary", h.Admin.WorkBuddyTask.Summary)
+		// Trae 国内版的每日签到：上游走 /trae/api/v2/ug/checkin_credits，与
+		// WorkBuddy 的 /v2/activity 系列不同，单独一套接口。
+		workbuddy.GET("/trae/checkin/board", h.Admin.WorkBuddyTask.TraeCheckinBoard)
+		workbuddy.POST("/trae/checkin/run", h.Admin.WorkBuddyTask.TraeCheckinRun)
+		workbuddy.POST("/trae/accounts/:id/checkin/run", h.Admin.WorkBuddyTask.TraeCheckinRunSingle)
 		workbuddy.GET("/tasks/board", h.Admin.WorkBuddyTask.Board)
 		workbuddy.GET("/tasks/trend", h.Admin.WorkBuddyTask.CreditTrend)
 		workbuddy.GET("/credits/snapshot", h.Admin.WorkBuddyTask.CreditSnapshot)
@@ -837,4 +842,5 @@ func channelMonitorModeV2Guard(settingService *service.SettingService) gin.Handl
 		c.Next()
 	}
 }
+
 

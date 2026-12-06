@@ -112,54 +112,39 @@ func (s *ChannelAccountSyncService) SyncOnce(ctx context.Context) {
 		return
 	}
 
-	// 监控按 group_name 关联分组；这里先算出每个分组有没有可调度账号。
-	groupHasAccount := make(map[string]bool, 16)
-	var mu sync.Mutex
-
+	// 监控按渠道名关联（监控的 name 就是渠道名，如「Trae 国际版」）。
 	channels, err := s.channelRepo.ListAll(ctx)
 	if err != nil {
 		slog.Warn("channel_account_sync_list_channels_failed", "error", err)
 		return
 	}
+	channelHasAccount := make(map[string]bool, len(channels))
 	for i := range channels {
 		ch := &channels[i]
-		has := s.channelHasSchedulableAccount(ctx, ch.ID)
-		groupIDs, gErr := s.channelRepo.GetGroupIDs(ctx, ch.ID)
-		if gErr != nil {
+		name := strings.TrimSpace(ch.Name)
+		if name == "" {
 			continue
 		}
-		mu.Lock()
-		for _, gid := range groupIDs {
-			if g, gErr := s.groupRepo.GetByID(ctx, gid); gErr == nil && g != nil {
-				name := strings.TrimSpace(g.Name)
-				if name != "" && has {
-					groupHasAccount[name] = true
-				}
-			}
-		}
-		mu.Unlock()
+		channelHasAccount[name] = s.channelHasSchedulableAccount(ctx, ch.ID)
 	}
 
-	// 监控的 group_name 为空时无法判断归属，保持原状不动（可能是自定义探测）。
+	// 没有任何渠道与之同名的监控保持原状（可能是自定义探测，不针对平台渠道）。
 	for _, m := range monitors {
 		if m == nil {
 			continue
 		}
-		name := strings.TrimSpace(m.GroupName)
-		if name == "" {
+		name := strings.TrimSpace(m.Name)
+		has, known := channelHasAccount[name]
+		if !known || has {
 			continue
 		}
-		has := groupHasAccount[name]
-		if has {
-			continue
-		}
-		// 该分组的渠道没有可调度账号：停用监控，避免继续打上游。
+		// 该渠道没有可调度账号：停用监控，避免继续打上游。
 		if err := s.disableMonitor(ctx, m); err != nil {
 			slog.Warn("channel_monitor_disable_failed", "monitor_id", m.ID, "error", err)
 			continue
 		}
 		slog.Info("channel_monitor_disabled_no_account",
-			"monitor_id", m.ID, "name", m.Name, "group", name)
+			"monitor_id", m.ID, "name", m.Name)
 	}
 }
 

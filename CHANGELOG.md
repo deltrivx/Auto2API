@@ -4,6 +4,14 @@
 
 > 说明：v1.0.7 – v1.2.16 的条目缺失，此处从 v1.2.17 起重新按版本记录。
 
+## v1.2.79
+修复系统配置「保存设置」必然失败的 400 `unknown platform`，并把阈值平台清单收敛到自有平台。
+
+- 后端：`AllowedSchedulingThresholdPlatforms` 纳入 Trae 双站点（`trae_cn` / `trae_intl`），与 WorkBuddy 双站点一并按「积分包余量即用量窗口」纳入自动停调阈值
+- 后端：`validateAndNormalizeAccountSchedulingThresholds` 改为忽略已下线平台的残留键。旧版前端 bundle 会全量提交 `openai` / `anthropic` / `grok` / `kimi` / `zhipu` / `minimax` / `opencode_go` / `command_code` 八个历史平台，此前任一个键都会让整页保存被拒
+- 后端：`defaultAccountSchedulingThresholds` 改为由平台白名单派生，白名单新增平台自动获得 100 的默认阈值，不再手工维护第二份清单
+- 前端：`SCHEDULING_THRESHOLD_PLATFORMS` 与后端白名单同源，收敛为 `workbuddy_cn` / `workbuddy_intl` / `trae_cn` / `trae_intl`，设置页不再提交下游不认识的平台键
+
 ## v1.2.60
 
 过滤 Trae 的 custom_model 占位符，并补上按渠道批量同步最新支持模型。

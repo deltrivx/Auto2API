@@ -4,6 +4,15 @@
 
 > 说明：v1.0.7 – v1.2.16 的条目缺失，此处从 v1.2.17 起重新按版本记录。
 
+## v1.2.80
+
+自有积分平台（WorkBuddy / Trae 双站点）的计费口径改为对齐上游官方积分，Auto2API 只做网关、不赚差价。
+
+- 后端：新增 `creditsPerUSD`（1 美元 = 100 积分）与 `creditTierUSD`，把上游积分成本折算成美元
+- 后端：`openai_gateway_usage.go` 对 `workbuddy_cn` / `workbuddy_intl` / `trae_cn` / `trae_intl` 一律按上游积分档位表计价，客户实扣 `ActualCost` 与上游成本 `TotalCost` 同时取 `积分 ÷ 100`。此前只有在前序链路算出 0 时才用档位表兜底，常规请求走通用美元价格表，实扣长期低于上游真实扣掉的积分
+- 口径核对：Trae 国内站一次 `DeepSeek-V4-Flash` 调用（in=88 / out=9）上游结算 `credits=0.0108`，档位表折算 `0.010666` 积分，误差在 1.3% 内，说明档位表即上游官方价
+- 倍率：分组与账号的 `rate_multiplier` / `image_rate_multiplier` / `video_rate_multiplier` / `peak_rate_multiplier` 保持 1，不叠加任何加价
+
 ## v1.2.79
 修复系统配置「保存设置」必然失败的 400 `unknown platform`，并把阈值平台清单收敛到自有平台。
 

@@ -1572,6 +1572,12 @@ func openAIUsageFromGJSON(value gjson.Result) (OpenAIUsage, bool) {
 		value.Get("input_tokens_details.image_tokens"),
 		value.Get("prompt_tokens_details.image_tokens"),
 	)
+	// 上游真实扣减积分：WorkBuddy 用 credit，Trae 结算用 credits。
+	// >0 时 RecordUsage 直接按它出账，不再用本地积分档位表估算。
+	upstreamCredits := value.Get("credit").Float()
+	if upstreamCredits <= 0 {
+		upstreamCredits = value.Get("credits").Float()
+	}
 	return OpenAIUsage{
 		InputTokens:                 int(inputTokens),
 		ImageInputTokens:            imageInputTokens,
@@ -1581,6 +1587,7 @@ func openAIUsageFromGJSON(value gjson.Result) (OpenAIUsage, bool) {
 		CacheCreation12hInputTokens: cache12h,
 		CacheReadInputTokens:        cacheReadTokens,
 		ImageOutputTokens:           int(imageOutputTokens),
+		UpstreamCredits:             upstreamCredits,
 	}, true
 }
 

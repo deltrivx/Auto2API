@@ -341,13 +341,16 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	// 结果都是同一个：请求成功但 actual_cost = 0，等于白送。
 	// 这里在能拿到 account 的位置统一补算，只在前面的计费链路完全得出 0 时生效，
 	// 已经算出卖价的请求（WorkBuddy 的常规模型）不受影响。
-	if cost != nil && account != nil && cost.ActualCost == 0 && cost.TotalCost == 0 {
-		if isOwnedCreditPlatform(account.Platform) {
-			estimated := creditTierCost(billingModels[0], tokens)
-			if estimated > 0 {
-				cost.TotalCost = estimated
-				cost.ActualCost = estimated
-			}
+	if cost != nil && account != nil && len(billingModels) > 0 && isOwnedCreditPlatform(account.Platform) {
+		// 自有积分平台一律以上游官方积分档位计价，不再沿用美元价格表。
+		//
+		// 上游（WorkBuddy / Trae）按自己的积分体系扣账号额度，与通用美元价
+		// 差一个数量级；只要网关仍按美元表出账，客户实扣就长期低于上游真实
+		// 成本，等于网关替上游垫钱。Auto2API 只做网关、不赚差价，因此这里
+		// 用「上游积分档位 ÷ 100」覆盖计算结果：客户实扣 = 上游扣掉的积分成本。
+		if upstreamUSD := creditTierUSD(billingModels[0], tokens); upstreamUSD > 0 {
+			cost.TotalCost = upstreamUSD
+			cost.ActualCost = upstreamUSD
 		}
 	}
 

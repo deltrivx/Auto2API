@@ -133,13 +133,18 @@ var AllowedQuotaPlatforms = domain.ConcretePlatformIDs()
 
 // AllowedSchedulingThresholdPlatforms 是允许设置账号自动停调阈值的平台列表。
 //
-// 本分支只服务 WorkBuddy：它的积分包余量就是用量窗口，因此纳入阈值评估。
+// 本分支只服务 WorkBuddy 与 Trae：两者的积分包余量就是用量窗口，因此纳入阈值评估。
 // 历史上这里列过 openai/anthropic/grok（原生 5h/weekly 窗口）与
 // kimi/zhipu/minimax（Coding Plan 滚动窗口）、OpenCode Go 与 Command Code
 // （月度订阅）；这些平台已移除，保留它们只会让设置面板出现无法生效的条目。
+//
+// 注意：前端 SCHEDULING_THRESHOLD_PLATFORMS（frontend/src/api/admin/settings.ts）
+// 必须与本列表同源，否则设置页整页提交会因 unknown platform 被拒。
 var AllowedSchedulingThresholdPlatforms = []string{
 	PlatformWorkBuddyCN,
 	PlatformWorkBuddyIntl,
+	PlatformTraeCN,
+	PlatformTraeIntl,
 }
 
 // IsAllowedQuotaPlatform 报告 s 是否为合法的 quota platform 标识。

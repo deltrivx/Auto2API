@@ -136,6 +136,23 @@ func trimModelSuffix(model string) string {
 	return strings.Join(parts, "-")
 }
 
+// creditsPerUSD 是上游积分与美元的换算比率：1 美元 = 100 积分。
+//
+// WorkBuddy 与 Trae 双站点的积分体系都以此为准（国内站本身就是积分，
+// 国际站按原生美元 × 100 折算），因此上游扣 100 积分等价于 1 美元成本。
+const creditsPerUSD = 100.0
+
+// creditTierUSD 把一次请求的上游积分成本折算成美元。
+//
+// Auto2API 只做网关、不赚差价：客户实扣必须等于上游真实扣掉的积分成本。
+func creditTierUSD(model string, tokens UsageTokens) float64 {
+	credits := creditTierCost(model, tokens)
+	if credits <= 0 {
+		return 0
+	}
+	return credits / creditsPerUSD
+}
+
 // creditTierCost 按档位算一次请求的积分成本。
 //
 // 缓存读取按输入档的 10% 计（与 WorkBuddy 口径一致）。

@@ -330,34 +330,27 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		}
 	}
 
-	// 三个自有平台的积分消耗统一按积分档位表兜底。
+	// 三个自有平台的积分消耗完全对齐 Magpie 口径：只认上游本次真实扣减积分。
 	//
-	// 为什么需要这一步：
-	//   - Trae 拿不到上游 token 计量，价格表里也没有它的模型；
-	//   - 部分平台在用通用美元价，与 WorkBuddy 的积分体系差两个数量级；
-	//   - WorkBuddy 的私有路由模型（hy4free、balanced-model、codewise-* 等）
-	//     不在价格表，上游 /v3/config 也不给 credits，算下来是 0。
+	// 对齐依据（Magpie usage.jsonl 实测）：
+	//   - Magpie 每请求的 credits 直接取上游返回值；上游没给就记 0；
+	//   - Magpie 不做任何 token×单价的本地估算，也没有档位表兜底；
+	//   - 上游额度层（quotas.json 的 Credits used/total）只反映账号整包余额，
+	//     与单请求 credits 无关，不参与记账。
 	//
-	// 结果都是同一个：请求成功但 actual_cost = 0，等于白送。
-	// 这里在能拿到 account 的位置统一补算，只在前面的计费链路完全得出 0 时生效，
-	// 已经算出卖价的请求（WorkBuddy 的常规模型）不受影响。
-	if cost != nil && account != nil && len(billingModels) > 0 && isOwnedCreditPlatform(account.Platform) {
-		// 自有积分平台一律以上游官方积分档位计价，不再沿用美元价格表。
-		//
-		// 上游（WorkBuddy / Trae）按自己的积分体系扣账号额度，与通用美元价
-		// 差一个数量级；只要网关仍按美元表出账，客户实扣就长期低于上游真实
-		// 成本，等于网关替上游垫钱。Auto2API 只做网关、不赚差价，因此这里
-		// 用「上游积分档位 ÷ 100」覆盖计算结果：客户实扣 = 上游扣掉的积分成本。
+	// 因此这里删除了此前的档位表兜底：拿不到上游积分时记 0，
+	// 不再用本地推测值填补，避免 Auto2API 与 Magpie 出现两套口径。
+	if cost != nil && account != nil && isOwnedCreditPlatform(account.Platform) {
 		if result.Usage.UpstreamCredits > 0 {
 			// 上游本次真实扣减的积分最权威：Trae 取 settled.Credits，
-			// WorkBuddy 取响应 usage.credit。直接按它出账，与上游严格对齐。
+			// WorkBuddy 取响应 usage.credit。直接按它出账，与 Magpie 严格一致。
 			upstreamUSD := result.Usage.UpstreamCredits / creditsPerUSD
 			cost.TotalCost = upstreamUSD
 			cost.ActualCost = upstreamUSD
-		} else if upstreamUSD := creditTierUSD(billingModels[0], tokens); upstreamUSD > 0 {
-			// 拿不到上游积分时才退回本地档位估算。
-			cost.TotalCost = upstreamUSD
-			cost.ActualCost = upstreamUSD
+		} else {
+			// 上游未返回本次积分：与 Magpie 一样记 0，不做本地估算。
+			cost.TotalCost = 0
+			cost.ActualCost = 0
 		}
 	}
 

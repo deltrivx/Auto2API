@@ -4,6 +4,16 @@
 
 > 说明：v1.0.7 – v1.2.16 的条目缺失，此处从 v1.2.17 起重新按版本记录。
 
+## v1.2.83
+
+计费与积分口径完全对齐 Magpie，删除全部本地估算逻辑。
+
+- 依据：实测 Magpie `usage.jsonl` 的 `credits` 字段直接取上游返回值（workbuddy `glm-5.4`/`glm-5.3` 上游 `credit=0.01` 即记 0.01；上游未给 credit 的 `auto`/`glm-5.3-flash` 记 0；trae-cn 记录的是上游结算积分），Magpie 侧不存在 token × 单价的估算
+- 后端：删除积分档位表 `creditTiers` / `creditTierFor` / `creditTierCost` / `creditTierUSD` / `trimModelSuffix` / `isTraePlatformName`，`credit_tiers.go` 仅保留 `creditsPerUSD` 与 `isOwnedCreditPlatform`
+- 后端：自有平台（WorkBuddy 国内/国际、Trae 国内/国际）出账只认 `UpstreamCredits`；上游未返回本次积分时 `total_cost` / `actual_cost` 一律记 0，不再用档位兜底填补
+- 后端：模型广场不再用档位表生成单价，价格表查不到时保留空值展示，避免展示与扣费两套数据
+- 影响：上游未返回单次积分的模型将显示 0 积分消耗，与 Magpie 行为完全一致
+
 ## v1.2.82
 
 流式路径补齐上游积分透传。

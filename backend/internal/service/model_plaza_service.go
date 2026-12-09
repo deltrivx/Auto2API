@@ -432,27 +432,11 @@ func (s *ModelPlazaService) lookupOfficialPricing(ctx context.Context, modelName
 			result = nil
 		}
 	}
-	// 价格表没命中时用积分档位表兜底。
+	// 价格表没命中时不再用本地档位表编造单价。
 	//
-	// 计费侧对 Trae 按统一积分档位补算（见 openai_gateway_usage.go），
-	// 但它们的模型大多不在价格表里。这里必须用同一张档位表，否则广场显示「-」或
-	// 沿用旧美元价，而实际按档位扣积分，展示与扣费会对不上。
-	//
-	// Trae 的模型即使价格表里有条目，值也往往是早先的美元价（比实际扣的
-	// 积分低两三个数量级）。该平台一律以积分档位表为准，展示与扣费才对得上；
-	// WorkBuddy 的常规模型走自己的官方定价，不受影响；只有价格表里查不到的
-	// 私有路由模型（auto / balanced-model / codewise-* 等）才用档位兜底，
-	// 与计费侧的补算保持一致——那边对这些模型也会按档位扣积分。
-	if isTraePlatformName(platform) || result == nil {
-		if isOwnedCreditPlatform(platform) {
-			if inPer1M, outPer1M, _, matched := creditTierFor(modelName); matched {
-				result = &PlazaOfficialPricing{
-					InputPrice:  nonZeroPtr(inPer1M / 1_000_000),
-					OutputPrice: nonZeroPtr(outPer1M / 1_000_000),
-				}
-			}
-		}
-	}
+	// 计费侧已改为完全对齐 Magpie：只认上游单次真实积分（见 openai_gateway_usage.go），
+	// 拿不到就记 0，不存在按 token 单价折算的路径。广场若继续用档位表生成单价，
+	// 展示与实际扣费必然对不上，因此这里保留价格表查不到时的空值（前端显示「-」）。
 	memo[memoKey] = result
 	return result
 }

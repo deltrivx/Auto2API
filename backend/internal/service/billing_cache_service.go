@@ -1500,18 +1500,20 @@ func monthlyQuotaWindowExpired(start *time.Time, now time.Time) bool {
 }
 
 // HasUserPlatformQuotaLimit 判断该 user×platform 是否设了任一非 nil limit。
-// 写入点守卫:无 limit 直接跳过 Redis 写 + 脏集标记,消除无谓写入。
-// fail-safe:任何不确定(simple 模式除外)都返回 true 维持写入。
+//
+// 本地「用户×平台限额」已随 user_platform_quotas 下线：展示与扣费一律
+// 以上游额度为准（对齐 Magpie）。因此这里只在 Redis 仍残留旧限额时返回
+// true，未命中即视为不限额，不再走 fail-safe true 触发无意义的落库写入。
 func (s *BillingCacheService) HasUserPlatformQuotaLimit(ctx context.Context, userID int64, platform string) bool {
 	if s.cfg.RunMode == config.RunModeSimple {
 		return false
 	}
 	if s.cache == nil {
-		return true
+		return false
 	}
 	entry, ok, err := s.cache.GetUserPlatformQuotaCache(ctx, userID, platform)
 	if err != nil || !ok || entry == nil {
-		return true
+		return false
 	}
 	return entry.DailyLimitCredits != nil || entry.WeeklyLimitCredits != nil || entry.MonthlyLimitCredits != nil
 }

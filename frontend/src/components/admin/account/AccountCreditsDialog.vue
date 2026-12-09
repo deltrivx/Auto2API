@@ -28,9 +28,21 @@
             </div>
           </div>
         </div>
-        <span class="flex-shrink-0 whitespace-nowrap rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700 dark:bg-green-500/20 dark:text-green-400">
-          {{ formatValue(detail.total) }} {{ t('admin.accounts.creditsUnit') }}
-        </span>
+        <!-- 口径对齐 Magpie：主值给「已用 / 总量（已用百分比）」，
+             剩余额度与重置时间放在次行；Trae 取 limit/used，
+             WorkBuddy 由积分包汇总 used/total。 -->
+        <div class="flex-shrink-0 text-right">
+          <span class="whitespace-nowrap rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700 dark:bg-green-500/20 dark:text-green-400">
+            {{ formatValue(summary.remain) }} {{ t('admin.accounts.creditsUnit') }}
+          </span>
+          <div v-if="summary.hasTotal" class="mt-1 whitespace-nowrap text-[11px] text-gray-500 dark:text-gray-400">
+            {{ t('admin.accounts.creditsUsed') }} {{ formatValue(summary.used) }} / {{ formatValue(summary.total) }}
+            · {{ summary.usedPercent }}%
+          </div>
+          <div v-if="summary.hasTotal" class="whitespace-nowrap text-[11px] text-gray-400">
+            {{ t('admin.accounts.creditsRemainPercent') }} {{ summary.remainPercent }}%
+          </div>
+        </div>
       </div>
 
       <!-- 积分类型汇总 -->
@@ -49,6 +61,7 @@
             <div class="flex-shrink-0 text-right">
               <span class="font-mono text-sm font-medium text-gray-900 dark:text-gray-100">{{ formatValue(g.remain) }}</span>
               <span class="text-xs text-gray-400"> / {{ formatValue(g.total) }}</span>
+              <span class="ml-1 text-[11px] text-gray-400">{{ groupPercent(g) }}%</span>
             </div>
           </div>
         </div>
@@ -122,6 +135,7 @@ import {
   getWorkBuddyCreditsDetail,
   type WorkBuddyCreditsDetail
 } from '@/api/admin/workbuddy'
+import { fetchCredits as fetchTraeCredits } from '@/api/admin/trae'
 
 const props = defineProps<{
   show: boolean
@@ -152,6 +166,60 @@ const error = ref('')
 
 const packages = computed(() => detail.value?.packages ?? [])
 const packageError = computed(() => detail.value?.package_err || '')
+
+// Trae 账号的额度来自上游 limit/used（与 Magpie quotas.json 的
+// window.limit / window.amount 同源），WorkBuddy 则由积分包汇总。
+const traeInfo = ref<{ limit: number; used: number; available?: number; unlimited?: boolean } | null>(null)
+
+function pct(part: number, whole: number): string {
+  if (!whole || whole <= 0) return '0.0'
+  return ((part / whole) * 100).toFixed(1)
+}
+
+// summary 统一成 Magpie 口径：已用 amount / limit、剩余 runsOut 百分比。
+const summary = computed(() => {
+  const info = traeInfo.value
+  if (info && info.unlimited !== true && Number(info.limit) > 0) {
+    const total = Number(info.limit) || 0
+    const used = Math.max(0, Math.min(total, Number(info.used) || 0))
+    const remain = Math.max(0, total - used)
+    return {
+      hasTotal: true,
+      used,
+      total,
+      remain,
+      usedPercent: pct(used, total),
+      remainPercent: pct(remain, total)
+    }
+  }
+  let used = 0
+  let total = 0
+  for (const p of packages.value) {
+    used += Number(p.used) || 0
+    total += Number(p.total) || 0
+  }
+  const remain = Number(detail.value?.total) || Math.max(0, total - used)
+  if (total > 0) {
+    const usedClamped = Math.max(0, Math.min(total, used))
+    return {
+      hasTotal: true,
+      used: usedClamped,
+      total,
+      remain,
+      usedPercent: pct(usedClamped, total),
+      remainPercent: pct(remain, total)
+    }
+  }
+  return { hasTotal: false, used: 0, total: 0, remain, usedPercent: '0.0', remainPercent: '0.0' }
+})
+
+// groupPercent 给出该分组已用占比，口径与 Magpie window.used 一致。
+function groupPercent(g: { remain?: number; total?: number }): string {
+  const total = Number(g.total) || 0
+  if (total <= 0) return '0.0'
+  const remain = Number(g.remain) || 0
+  return pct(Math.max(0, total - remain), total)
+}
 
 // packageNameCN 兜底翻译：后端已映射，这里防止旧缓存显示英文。
 function packageNameCN(name: string): string {
@@ -211,6 +279,16 @@ async function reload() {
   try {
     detail.value = await getWorkBuddyCreditsDetail(props.accountId)
     if (detail.value?.error) error.value = detail.value.error
+    // Trae 两个站点补拉上游 limit/used，让弹窗与 Magpie 的窗口口径一致。
+    traeInfo.value = null
+    if (props.platform === 'trae_cn' || props.platform === 'trae_intl') {
+      try {
+        const c = await fetchTraeCredits(props.accountId)
+        traeInfo.value = { limit: Number(c?.limit) || 0, used: Number(c?.used) || 0, available: c?.available, unlimited: c?.unlimited }
+      } catch {
+        traeInfo.value = null
+      }
+    }
   } catch (e: any) {
     error.value = e?.message || 'failed'
     detail.value = null

@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	dbent "github.com/DeltrivX/Auto2API/ent"
 	"github.com/DeltrivX/Auto2API/ent/userplatformquota"
 	"github.com/DeltrivX/Auto2API/internal/domain"
+	"github.com/DeltrivX/Auto2API/internal/pkg/logger"
 	"github.com/DeltrivX/Auto2API/internal/pkg/timezone"
 )
 
@@ -131,6 +133,10 @@ func (r *userPlatformQuotaRepository) BulkInsertInitial(ctx context.Context, rec
 			updated_at        = EXCLUDED.updated_at`)
 
 	_, err := client.ExecContext(ctx, sb.String(), args...)
+	if quotaTableGone(err) {
+		markQuotaTableGone()
+		return nil
+	}
 	return err
 }
 
@@ -144,6 +150,10 @@ func (r *userPlatformQuotaRepository) GetByUserPlatform(ctx context.Context, use
 		).
 		Only(ctx)
 	if dbent.IsNotFound(err) {
+		return nil, nil
+	}
+	if quotaTableGone(err) {
+		markQuotaTableGone()
 		return nil, nil
 	}
 	if err != nil {
@@ -160,6 +170,10 @@ func (r *userPlatformQuotaRepository) ListByUser(ctx context.Context, userID int
 			userplatformquota.UserIDEQ(userID),
 		).
 		All(ctx)
+	if quotaTableGone(err) {
+		markQuotaTableGone()
+		return []UserPlatformQuotaRecord{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -481,6 +495,10 @@ func (r *userPlatformQuotaRepository) BatchSnapshotUsage(ctx context.Context, sn
 				" WHERE q.user_id = v.user_id AND q.platform = v.platform")
 
 		if _, err := client.ExecContext(ctx, sb.String(), args...); err != nil {
+			if quotaTableGone(err) {
+				markQuotaTableGone()
+				return nil
+			}
 			return err
 		}
 	}
@@ -507,4 +525,29 @@ func configuredRecords(records []UserPlatformQuotaRecord) []UserPlatformQuotaRec
 		}
 	}
 	return out
+}
+
+// quotaTableGone 判断错误是否源于 user_platform_quotas 表已被删除。
+//
+// 本地「用户×平台限额」与 Magpie 的口径冲突（Magpie 只看上游额度窗口，
+// 不做本地限额），该表已随 v1.2.84 物理删除。这里把「表不存在」
+// 语义化为「不限额」，让后台 flusher 与查询接口安静退化为空结果，
+// 而不是持续报错刷日志。
+func quotaTableGone(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "42p01") {
+		return true
+	}
+	return strings.Contains(msg, "user_platform_quotas") && strings.Contains(msg, "does not exist")
+}
+
+var quotaTableGoneOnce sync.Once
+
+func markQuotaTableGone() {
+	quotaTableGoneOnce.Do(func() {
+		logger.L().Warn("user_platform_quotas 已删除：本地用户平台限额下线，读写按不限额处理")
+	})
 }

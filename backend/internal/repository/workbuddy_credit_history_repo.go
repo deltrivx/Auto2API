@@ -39,13 +39,6 @@ func (r *workBuddyCreditHistoryRepo) SumCreditsByDay(ctx context.Context, from, 
 		       0::float8 AS earned
 		FROM usage_logs
 		WHERE created_at::date >= $1::date AND created_at::date <= $2::date
-		GROUP BY 1
-		UNION ALL
-		SELECT to_char(day, 'YYYY-MM-DD') AS d,
-		       COALESCE(SUM(consumed), 0)::float8 AS consumed,
-		       COALESCE(SUM(earned), 0)::float8 AS earned
-		FROM workbuddy_credit_history
-		WHERE day >= $1::date AND day <= $2::date
 		GROUP BY 1`, from, to)
 	if err != nil {
 		return nil, err
@@ -92,15 +85,17 @@ func (r *workBuddyCreditHistoryRepo) CountCallsByDay(ctx context.Context, from, 
 	return out, rows.Err()
 }
 
-// AddDailyCredits 把消耗/获得累加到指定日期。
+// AddDailyCredits 保留接口但不再落库。
+//
+// workbuddy_credit_history 已随本地积分口径下线而物理删除：积分趋势
+// 一律由 usage_logs 的实扣金额聚合得出，与 Magpie 一致，不再维护按天汇总表。
 func (r *workBuddyCreditHistoryRepo) AddDailyCredits(ctx context.Context, day time.Time, consumed, earned float64, source string) error {
-	if source == "" {
-		source = "runtime"
-	}
-	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO workbuddy_credit_history (day, consumed, earned, source)
-		VALUES ($1::date, $2, $3, $4)`, day, consumed, earned, source)
-	return err
+	_ = ctx
+	_ = day
+	_ = consumed
+	_ = earned
+	_ = source
+	return nil
 }
 
 // SumCreditsByDayForAccount 返回单个账号区间内每天的积分消耗。

@@ -548,24 +548,21 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 }
 
 func defaultAccountSchedulingThresholds() map[string]int {
-	return map[string]int{
-		PlatformWorkBuddyCN:   100,
-		PlatformWorkBuddyIntl: 100,
+	thresholds := make(map[string]int, len(AllowedSchedulingThresholdPlatforms))
+	for _, platform := range AllowedSchedulingThresholdPlatforms {
+		thresholds[platform] = 100
 	}
+	return thresholds
 }
 
 func validateAndNormalizeAccountSchedulingThresholds(input map[string]int) (map[string]int, error) {
 	normalized := defaultAccountSchedulingThresholds()
 	for platform, value := range input {
-		allowed := false
-		for _, item := range AllowedSchedulingThresholdPlatforms {
-			if item == platform {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
-			return nil, infraerrors.BadRequest("INVALID_ACCOUNT_SCHEDULING_THRESHOLDS", fmt.Sprintf("unknown platform %q", platform))
+		// 客户端可能仍带着已下线平台的残留键（旧版前端 bundle 会全量提交
+		// openai/anthropic/kimi 等 8 个历史平台），这里一律忽略而不是整单拒绝：
+		// 一个无关键不该让整页设置保存失败。
+		if _, ok := normalized[platform]; !ok {
+			continue
 		}
 		if value < 1 || value > 100 {
 			return nil, infraerrors.BadRequest("INVALID_ACCOUNT_SCHEDULING_THRESHOLDS", "platform scheduling threshold must be between 1 and 100")

@@ -35,28 +35,20 @@ export type DefaultPlatformQuotasMap = Partial<Record<PlatformType, PlatformQuot
 
 
 export type SchedulingThresholdPlatformType =
-  | "openai"
-  | "anthropic"
-  | "grok"
-  | "kimi"
-  | "zhipu"
-  | "minimax"
-  | "opencode_go"
-  | "command_code"
+  | "workbuddy_cn"
+  | "workbuddy_intl"
+  | "trae_cn"
+  | "trae_intl"
 
 export type AccountSchedulingThresholdsMap = Record<SchedulingThresholdPlatformType, number>
 
-// 与后端 AllowedSchedulingThresholdPlatforms 保持一致（deepseek 为余额型，
-// 走余额检测而非用量阈值；minimax Coding/Token Plan、OpenCode GO 与 Command Code 有滚动窗口）。
+// 与后端 service.AllowedSchedulingThresholdPlatforms 保持同源：只有
+// 「积分包余量即用量窗口」的自有平台（WorkBuddy / Trae 双站点）才有阈值概念。
 export const SCHEDULING_THRESHOLD_PLATFORMS: SchedulingThresholdPlatformType[] = [
-  "openai",
-  "anthropic",
-  "grok",
-  "kimi",
-  "zhipu",
-  "minimax",
-  "opencode_go",
-  "command_code",
+  "workbuddy_cn",
+  "workbuddy_intl",
+  "trae_cn",
+  "trae_intl",
 ]
 
 export function normalizeAccountSchedulingThresholdsMap(

@@ -4,6 +4,16 @@
 
 > 说明：v1.0.7 – v1.2.16 的条目缺失，此处从 v1.2.17 起重新按版本记录。
 
+## v1.2.81
+
+计费口径改为「上游真实扣减积分优先」，不再用本地档位表估算，彻底对齐上游数据。
+
+- 后端：`OpenAIUsage` 新增 `UpstreamCredits`，承载上游本次请求真实扣减的积分
+- 后端：Trae 路径把上游结算读数 `settled.Credits` 写入 `UpstreamCredits`；此前只取它的 token 数，积分靠档位表反推，输出档位与上游相差约 3 倍
+- 后端：WorkBuddy 路径解析上游响应 `usage.credit`（实测 `glm-5.3` in=13/out=8 返回 `credit=0.01`），写入 `UpstreamCredits`
+- 后端：`openai_gateway_usage.go` 对自有积分平台优先用 `UpstreamCredits ÷ 100` 出账；拿不到上游积分时才退回 `creditTierUSD` 档位估算
+- 说明：Magpie 侧不记录单次积分，仅按 `creditsOf`/`usageOf` 做模型倍率与额度窗口判断，`usage.jsonl` 无 credits 字段，故对齐基准取上游接口返回值
+
 ## v1.2.80
 
 自有积分平台（WorkBuddy / Trae 双站点）的计费口径改为对齐上游官方积分，Auto2API 只做网关、不赚差价。

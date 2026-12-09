@@ -219,6 +219,10 @@ type OpenAIUsage struct {
 	CacheCreation12hInputTokens int `json:"cache_creation_12h_input_tokens,omitempty"`
 	CacheReadInputTokens        int `json:"cache_read_input_tokens,omitempty"`
 	ImageOutputTokens           int `json:"image_output_tokens,omitempty"`
+	// UpstreamCredits 是上游本次请求真实扣减的积分（Trae 取 settled.Credits，
+	// WorkBuddy 取响应 usage.credit）。>0 时 RecordUsage 直接按它出账，
+	// 不再用本地积分档位估算，保证客户实扣与上游扣减严格一致。
+	UpstreamCredits float64 `json:"upstream_credits,omitempty"`
 }
 
 // OpenAIForwardResult represents the result of forwarding

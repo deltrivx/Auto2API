@@ -759,6 +759,8 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 			usage.InputTokens = settled.InputTokens
 			usage.OutputTokens = settled.OutputTokens
 			usage.CacheReadInputTokens = settled.CacheReadTokens
+			// 上游本轮真实扣减的积分，直接作为出账依据。
+			usage.UpstreamCredits = settled.Credits
 			// 缓存读取不重复计入输入，与 OpenAI 口径一致。
 			if usage.InputTokens > usage.CacheReadInputTokens {
 				usage.InputTokens -= usage.CacheReadInputTokens

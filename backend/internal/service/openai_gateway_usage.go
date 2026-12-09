@@ -348,7 +348,14 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		// 差一个数量级；只要网关仍按美元表出账，客户实扣就长期低于上游真实
 		// 成本，等于网关替上游垫钱。Auto2API 只做网关、不赚差价，因此这里
 		// 用「上游积分档位 ÷ 100」覆盖计算结果：客户实扣 = 上游扣掉的积分成本。
-		if upstreamUSD := creditTierUSD(billingModels[0], tokens); upstreamUSD > 0 {
+		if result.Usage.UpstreamCredits > 0 {
+			// 上游本次真实扣减的积分最权威：Trae 取 settled.Credits，
+			// WorkBuddy 取响应 usage.credit。直接按它出账，与上游严格对齐。
+			upstreamUSD := result.Usage.UpstreamCredits / creditsPerUSD
+			cost.TotalCost = upstreamUSD
+			cost.ActualCost = upstreamUSD
+		} else if upstreamUSD := creditTierUSD(billingModels[0], tokens); upstreamUSD > 0 {
+			// 拿不到上游积分时才退回本地档位估算。
 			cost.TotalCost = upstreamUSD
 			cost.ActualCost = upstreamUSD
 		}

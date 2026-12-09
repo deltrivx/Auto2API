@@ -766,6 +766,8 @@ func (s *OpenAIGatewayService) bufferWorkBuddyStreamAsChatCompletion(
 				CompletionTokens         int `json:"completion_tokens"`
 				CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 				CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+				// WorkBuddy 在上游 usage 里带本次真实扣减的积分字段 credit。
+				Credit float64 `json:"credit"`
 			} `json:"usage"`
 		}
 		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
@@ -808,6 +810,7 @@ func (s *OpenAIGatewayService) bufferWorkBuddyStreamAsChatCompletion(
 				OutputTokens:             chunk.Usage.CompletionTokens,
 				CacheReadInputTokens:     chunk.Usage.CacheReadInputTokens,
 				CacheCreationInputTokens: chunk.Usage.CacheCreationInputTokens,
+				UpstreamCredits:          chunk.Usage.Credit,
 			}
 		}
 	}

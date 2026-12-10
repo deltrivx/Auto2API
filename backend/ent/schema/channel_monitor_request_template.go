@@ -40,7 +40,8 @@ func (ChannelMonitorRequestTemplate) Fields() []ent.Field {
 			MaxLen(100),
 		field.Enum("provider").
 			Values("openai", "anthropic", "gemini", "grok",
-				"antigravity", "kimi", "zhipu", "deepseek", "minimax", "opencode_go"),
+				"antigravity", "kimi", "zhipu", "deepseek", "minimax", "opencode_go",
+				"workbuddy_cn", "workbuddy_intl", "trae_cn", "trae_intl"),
 		field.String("api_mode").
 			Default("chat_completions").
 			MaxLen(32).

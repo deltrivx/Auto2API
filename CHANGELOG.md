@@ -4,6 +4,23 @@
 
 > 说明：v1.0.7 – v1.2.16 的条目缺失，此处从 v1.2.17 起重新按版本记录。
 
+## v1.2.87
+
+### 移除
+- 前端物理删除支付/订阅/兑换/优惠码模块，不再保留用户不可见的死文件：
+  - 删除 `components/payment`、`components/admin/payment`、`components/admin/subscription`、`stores/payment.ts`、`stores/subscriptions.ts`、`types/payment.ts`、`utils/rechargeBonus.ts`、`utils/siteBillingMode.ts`。
+  - 删除充值/兑换/订单/订阅/支付结果/微信支付回调等用户端与管理员端视图，以及对应 API 客户端 `api/payment.ts`、`api/redeem.ts`、`api/subscriptions.ts`、`api/admin/payment.ts`、`api/admin/redeem.ts`、`api/admin/subscriptions.ts`、`api/admin/promo.ts`。
+  - 路由与守卫清理支付/订阅拦截分支、`requiresPayment`/`requiresSubscription` meta 字段、支付回调路径白名单与订阅相关预加载。
+  - 管理端设置页删除支付标签页、支付服务商管理、充值赠送、站点计费模式区块及其表单字段与提交负载；佣金记录表移除支付方式列。
+- 后端清理 OAuth 优惠码链路：删除 `captureOAuthPromoCode`、`readOAuthPromoCode`、`clearOAuthPromoCodeCookie`、`pendingOAuthPromoCode` 及 pending session 中的 promo 写入，OAuth 登录不再透传促销码；同步删除优惠码状态常量与开关函数引用。
+
+### 修复
+- 修正 `apiError` 注释中的假 i18n 键引用，前端 i18n 完整性校验恢复通过。
+- 账户弹窗「1 个月 / 1 年」文案改用通用 `common.oneMonth` / `common.oneYear`。
+
+### 说明
+- `vue-tsc --noEmit` 无类型错误；`go build ./...` 通过。前端产物由 GitHub Actions 云端构建，不在本地构建。
+
 ## v1.2.86
 
 ### 移除

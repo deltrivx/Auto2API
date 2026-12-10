@@ -13,7 +13,6 @@ import (
 	"github.com/DeltrivX/Auto2API/ent"
 	"github.com/DeltrivX/Auto2API/internal/config"
 	"github.com/DeltrivX/Auto2API/internal/handler"
-	"github.com/DeltrivX/Auto2API/internal/payment"
 	"github.com/DeltrivX/Auto2API/internal/repository"
 	"github.com/DeltrivX/Auto2API/internal/securityaudit"
 	"github.com/DeltrivX/Auto2API/internal/server"
@@ -52,7 +51,6 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		repository.ProviderSet,
 		service.ProviderSet,
 		securityaudit.ProviderSet,
-		payment.ProviderSet,
 		middleware.ProviderSet,
 		handler.ProviderSet,
 

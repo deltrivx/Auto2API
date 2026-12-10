@@ -15,7 +15,6 @@ import (
 	dbent "github.com/DeltrivX/Auto2API/ent"
 	"github.com/DeltrivX/Auto2API/ent/authidentity"
 	"github.com/DeltrivX/Auto2API/ent/authidentitychannel"
-	"github.com/DeltrivX/Auto2API/internal/payment"
 	infraerrors "github.com/DeltrivX/Auto2API/internal/pkg/errors"
 	"github.com/DeltrivX/Auto2API/internal/pkg/oauth"
 	"github.com/DeltrivX/Auto2API/internal/pkg/response"

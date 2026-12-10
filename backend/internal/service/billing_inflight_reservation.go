@@ -234,8 +234,8 @@ func (s *BillingCacheService) InflightReservationFailClosedOnUnpriced() bool {
 }
 
 // ReserveInflightBalance 简化封装：返回释放函数，不续期、不做计费交接（预留最长存活 TTL）。
-func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64) (func(), error) {
-	r, err := s.reserveInflight(ctx, user, group, subscription, estimate, false, true)
+func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *User, group *Group, estimate float64) (func(), error) {
+	r, err := s.reserveInflight(ctx, user, group, estimate, false, true)
 	if err != nil {
 		return noopRelease, err
 	}
@@ -253,15 +253,11 @@ func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *
 // 以下情况直接放行且不登记预留（fail-open，保持旧行为）：
 // 开关关闭 / 简易模式 / 订阅模式 / estimate <= 0 / 缓存不支持 / 余额读取失败 / Redis 执行失败。
 // 仅当 Redis 明确判定 缓存余额 - 在途合计 < estimate（且已有在途请求）时返回 ErrInsufficientBalance。
-func (s *BillingCacheService) ReserveInflight(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64) (*InflightReservation, error) {
-	return s.reserveInflight(ctx, user, group, subscription, estimate, true, true)
+func (s *BillingCacheService) ReserveInflight(ctx context.Context, user *User, group *Group, estimate float64) (*InflightReservation, error) {
+	return s.reserveInflight(ctx, user, group, estimate, true, true)
 }
 
-// inflightSubscriptionScope / inflightAPIKeyScope 是订阅 / API Key 维度在途预留的 scope 名。
-func inflightSubscriptionScope(subscriptionID int64) string {
-	return "sub:" + strconv.FormatInt(subscriptionID, 10)
-}
-
+// inflightAPIKeyScope 是 API Key 维度在途预留的 scope 名。
 func inflightAPIKeyScope(apiKeyID int64) string {
 	return "apikey:" + strconv.FormatInt(apiKeyID, 10)
 }
@@ -297,12 +293,9 @@ func (s *BillingCacheService) reserveInflightScope(ctx context.Context, res *Inf
 	return res, pending
 }
 
-func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64, renew, capped bool) (*InflightReservation, error) {
+func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, group *Group, estimate float64, renew, capped bool) (*InflightReservation, error) {
 	cfg, ok := s.inflightReservationConfig()
 	if !ok || user == nil {
-		return nil, nil
-	}
-	if group != nil && group.IsSubscriptionType() && subscription != nil {
 		return nil, nil
 	}
 	if capped && cfg.MaxReservationUSD > 0 && estimate > cfg.MaxReservationUSD {

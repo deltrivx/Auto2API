@@ -25,7 +25,6 @@ type OpenAIRecordUsageInput struct {
 	APIKey             *APIKey
 	User               *User
 	Account            *Account
-	Subscription       *UserSubscription
 	InboundEndpoint    string
 	UpstreamEndpoint   string
 	UserAgent          string // 请求的 User-Agent
@@ -53,7 +52,6 @@ type OpenAIRecordUsageInput struct {
 type CyberPolicyUsageInput struct {
 	APIKey       *APIKey
 	Account      *Account
-	Subscription *UserSubscription
 	RequestID    string
 	Model        string
 	Stream       bool

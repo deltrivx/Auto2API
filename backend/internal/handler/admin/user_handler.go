@@ -30,7 +30,6 @@ type UserWithConcurrency struct {
 type UserHandler struct {
 	adminService          service.AdminService
 	concurrencyService    *service.ConcurrencyService
-	userPlatformQuotaRepo service.UserPlatformQuotaRepository // T13 admin quota view
 	billingCache          service.BillingCache                // T17/T18 缓存失效（PUT/POST 路径）
 	totpService           *service.TotpService                // 角色提升为管理员的 step-up 门控
 	userService           *service.UserService
@@ -41,7 +40,6 @@ type UserHandler struct {
 func NewUserHandler(
 	adminService service.AdminService,
 	concurrencyService *service.ConcurrencyService,
-	userPlatformQuotaRepo service.UserPlatformQuotaRepository,
 	billingCache service.BillingCache,
 	totpService *service.TotpService,
 	userService *service.UserService,

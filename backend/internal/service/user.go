@@ -68,7 +68,6 @@ type User struct {
 	UserGroupRPMOverrideGroupID int64
 
 	APIKeys       []APIKey
-	Subscriptions []UserSubscription
 }
 
 func (u *User) IsAdmin() bool {

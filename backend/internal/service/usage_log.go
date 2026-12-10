@@ -216,7 +216,6 @@ type UsageLog struct {
 	APIKey       *APIKey
 	Account      *Account
 	Group        *Group
-	Subscription *UserSubscription
 }
 
 func (u *UsageLog) TotalTokens() int {

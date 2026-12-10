@@ -29,6 +29,7 @@ export default {
       creditsExpireAt: '到期',
       creditsNoExpire: '长期有效',
       creditsUsed: '已用',
+      creditsRemainPercent: '剩余',
       creditsRawLabel: '上游返回明细',
       creditsDetailTitle: '积分明细',
       creditsTotal: '可用积分',

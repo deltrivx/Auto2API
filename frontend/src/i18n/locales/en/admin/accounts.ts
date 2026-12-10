@@ -29,6 +29,7 @@ export default {
       creditsExpireAt: 'Expires',
       creditsNoExpire: 'No expiry',
       creditsUsed: 'Used',
+      creditsRemainPercent: 'Remaining',
       creditsRawLabel: 'Upstream response',
       creditsDetailTitle: 'Credit Details',
       creditsTotal: 'Available credits',

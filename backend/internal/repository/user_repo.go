@@ -19,7 +19,6 @@ import (
 	"github.com/DeltrivX/Auto2API/ent/schema/mixins"
 	dbuser "github.com/DeltrivX/Auto2API/ent/user"
 	"github.com/DeltrivX/Auto2API/ent/userallowedgroup"
-	"github.com/DeltrivX/Auto2API/ent/usersubscription"
 	"github.com/DeltrivX/Auto2API/internal/pkg/pagination"
 	"github.com/DeltrivX/Auto2API/internal/service"
 	"github.com/lib/pq"
@@ -625,26 +624,6 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 		userMap[u.ID] = &outUsers[len(outUsers)-1]
 	}
 
-	shouldLoadSubscriptions := filters.IncludeSubscriptions == nil || *filters.IncludeSubscriptions
-	if shouldLoadSubscriptions {
-		// Batch load active subscriptions with groups to avoid N+1.
-		subs, err := r.client.UserSubscription.Query().
-			Where(
-				usersubscription.UserIDIn(userIDs...),
-				usersubscription.StatusEQ(service.SubscriptionStatusActive),
-			).
-			WithGroup().
-			All(ctx)
-		if err != nil {
-			return nil, nil, err
-		}
-
-		for i := range subs {
-			if u, ok := userMap[subs[i].UserID]; ok {
-				u.Subscriptions = append(u.Subscriptions, *userSubscriptionEntityToService(subs[i]))
-			}
-		}
-	}
 
 	allowedGroupsByUser, err := r.loadAllowedGroups(ctx, userIDs)
 	if err != nil {

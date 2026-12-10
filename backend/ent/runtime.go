@@ -24,18 +24,11 @@ import (
 	"github.com/DeltrivX/Auto2API/ent/group"
 	"github.com/DeltrivX/Auto2API/ent/idempotencyrecord"
 	"github.com/DeltrivX/Auto2API/ent/identityadoptiondecision"
-	"github.com/DeltrivX/Auto2API/ent/paymentauditlog"
-	"github.com/DeltrivX/Auto2API/ent/paymentorder"
-	"github.com/DeltrivX/Auto2API/ent/paymentproviderinstance"
 	"github.com/DeltrivX/Auto2API/ent/pendingauthsession"
-	"github.com/DeltrivX/Auto2API/ent/promocode"
-	"github.com/DeltrivX/Auto2API/ent/promocodeusage"
 	"github.com/DeltrivX/Auto2API/ent/proxy"
-	"github.com/DeltrivX/Auto2API/ent/redeemcode"
 	"github.com/DeltrivX/Auto2API/ent/schema"
 	"github.com/DeltrivX/Auto2API/ent/securitysecret"
 	"github.com/DeltrivX/Auto2API/ent/setting"
-	"github.com/DeltrivX/Auto2API/ent/subscriptionplan"
 	"github.com/DeltrivX/Auto2API/ent/tlsfingerprintprofile"
 	"github.com/DeltrivX/Auto2API/ent/usagecleanuptask"
 	"github.com/DeltrivX/Auto2API/ent/usagelog"
@@ -43,8 +36,6 @@ import (
 	"github.com/DeltrivX/Auto2API/ent/userallowedgroup"
 	"github.com/DeltrivX/Auto2API/ent/userattributedefinition"
 	"github.com/DeltrivX/Auto2API/ent/userattributevalue"
-	"github.com/DeltrivX/Auto2API/ent/userplatformquota"
-	"github.com/DeltrivX/Auto2API/ent/usersubscription"
 	"github.com/DeltrivX/Auto2API/internal/domain"
 )
 
@@ -1291,184 +1282,6 @@ func init() {
 	identityadoptiondecisionDescDecidedAt := identityadoptiondecisionFields[4].Descriptor()
 	// identityadoptiondecision.DefaultDecidedAt holds the default value on creation for the decided_at field.
 	identityadoptiondecision.DefaultDecidedAt = identityadoptiondecisionDescDecidedAt.Default.(func() time.Time)
-	paymentauditlogFields := schema.PaymentAuditLog{}.Fields()
-	_ = paymentauditlogFields
-	// paymentauditlogDescOrderID is the schema descriptor for order_id field.
-	paymentauditlogDescOrderID := paymentauditlogFields[0].Descriptor()
-	// paymentauditlog.OrderIDValidator is a validator for the "order_id" field. It is called by the builders before save.
-	paymentauditlog.OrderIDValidator = paymentauditlogDescOrderID.Validators[0].(func(string) error)
-	// paymentauditlogDescAction is the schema descriptor for action field.
-	paymentauditlogDescAction := paymentauditlogFields[1].Descriptor()
-	// paymentauditlog.ActionValidator is a validator for the "action" field. It is called by the builders before save.
-	paymentauditlog.ActionValidator = paymentauditlogDescAction.Validators[0].(func(string) error)
-	// paymentauditlogDescDetail is the schema descriptor for detail field.
-	paymentauditlogDescDetail := paymentauditlogFields[2].Descriptor()
-	// paymentauditlog.DefaultDetail holds the default value on creation for the detail field.
-	paymentauditlog.DefaultDetail = paymentauditlogDescDetail.Default.(string)
-	// paymentauditlogDescOperator is the schema descriptor for operator field.
-	paymentauditlogDescOperator := paymentauditlogFields[3].Descriptor()
-	// paymentauditlog.DefaultOperator holds the default value on creation for the operator field.
-	paymentauditlog.DefaultOperator = paymentauditlogDescOperator.Default.(string)
-	// paymentauditlog.OperatorValidator is a validator for the "operator" field. It is called by the builders before save.
-	paymentauditlog.OperatorValidator = paymentauditlogDescOperator.Validators[0].(func(string) error)
-	// paymentauditlogDescCreatedAt is the schema descriptor for created_at field.
-	paymentauditlogDescCreatedAt := paymentauditlogFields[4].Descriptor()
-	// paymentauditlog.DefaultCreatedAt holds the default value on creation for the created_at field.
-	paymentauditlog.DefaultCreatedAt = paymentauditlogDescCreatedAt.Default.(func() time.Time)
-	paymentorderFields := schema.PaymentOrder{}.Fields()
-	_ = paymentorderFields
-	// paymentorderDescUserEmail is the schema descriptor for user_email field.
-	paymentorderDescUserEmail := paymentorderFields[1].Descriptor()
-	// paymentorder.UserEmailValidator is a validator for the "user_email" field. It is called by the builders before save.
-	paymentorder.UserEmailValidator = paymentorderDescUserEmail.Validators[0].(func(string) error)
-	// paymentorderDescUserName is the schema descriptor for user_name field.
-	paymentorderDescUserName := paymentorderFields[2].Descriptor()
-	// paymentorder.UserNameValidator is a validator for the "user_name" field. It is called by the builders before save.
-	paymentorder.UserNameValidator = paymentorderDescUserName.Validators[0].(func(string) error)
-	// paymentorderDescFeeRate is the schema descriptor for fee_rate field.
-	paymentorderDescFeeRate := paymentorderFields[6].Descriptor()
-	// paymentorder.DefaultFeeRate holds the default value on creation for the fee_rate field.
-	paymentorder.DefaultFeeRate = paymentorderDescFeeRate.Default.(float64)
-	// paymentorderDescBonusAmount is the schema descriptor for bonus_amount field.
-	paymentorderDescBonusAmount := paymentorderFields[7].Descriptor()
-	// paymentorder.DefaultBonusAmount holds the default value on creation for the bonus_amount field.
-	paymentorder.DefaultBonusAmount = paymentorderDescBonusAmount.Default.(float64)
-	// paymentorderDescRechargeCode is the schema descriptor for recharge_code field.
-	paymentorderDescRechargeCode := paymentorderFields[8].Descriptor()
-	// paymentorder.RechargeCodeValidator is a validator for the "recharge_code" field. It is called by the builders before save.
-	paymentorder.RechargeCodeValidator = paymentorderDescRechargeCode.Validators[0].(func(string) error)
-	// paymentorderDescOutTradeNo is the schema descriptor for out_trade_no field.
-	paymentorderDescOutTradeNo := paymentorderFields[9].Descriptor()
-	// paymentorder.DefaultOutTradeNo holds the default value on creation for the out_trade_no field.
-	paymentorder.DefaultOutTradeNo = paymentorderDescOutTradeNo.Default.(string)
-	// paymentorder.OutTradeNoValidator is a validator for the "out_trade_no" field. It is called by the builders before save.
-	paymentorder.OutTradeNoValidator = paymentorderDescOutTradeNo.Validators[0].(func(string) error)
-	// paymentorderDescPaymentType is the schema descriptor for payment_type field.
-	paymentorderDescPaymentType := paymentorderFields[10].Descriptor()
-	// paymentorder.PaymentTypeValidator is a validator for the "payment_type" field. It is called by the builders before save.
-	paymentorder.PaymentTypeValidator = paymentorderDescPaymentType.Validators[0].(func(string) error)
-	// paymentorderDescPaymentTradeNo is the schema descriptor for payment_trade_no field.
-	paymentorderDescPaymentTradeNo := paymentorderFields[11].Descriptor()
-	// paymentorder.PaymentTradeNoValidator is a validator for the "payment_trade_no" field. It is called by the builders before save.
-	paymentorder.PaymentTradeNoValidator = paymentorderDescPaymentTradeNo.Validators[0].(func(string) error)
-	// paymentorderDescOrderType is the schema descriptor for order_type field.
-	paymentorderDescOrderType := paymentorderFields[15].Descriptor()
-	// paymentorder.DefaultOrderType holds the default value on creation for the order_type field.
-	paymentorder.DefaultOrderType = paymentorderDescOrderType.Default.(string)
-	// paymentorder.OrderTypeValidator is a validator for the "order_type" field. It is called by the builders before save.
-	paymentorder.OrderTypeValidator = paymentorderDescOrderType.Validators[0].(func(string) error)
-	// paymentorderDescProviderInstanceID is the schema descriptor for provider_instance_id field.
-	paymentorderDescProviderInstanceID := paymentorderFields[19].Descriptor()
-	// paymentorder.ProviderInstanceIDValidator is a validator for the "provider_instance_id" field. It is called by the builders before save.
-	paymentorder.ProviderInstanceIDValidator = paymentorderDescProviderInstanceID.Validators[0].(func(string) error)
-	// paymentorderDescProviderKey is the schema descriptor for provider_key field.
-	paymentorderDescProviderKey := paymentorderFields[20].Descriptor()
-	// paymentorder.ProviderKeyValidator is a validator for the "provider_key" field. It is called by the builders before save.
-	paymentorder.ProviderKeyValidator = paymentorderDescProviderKey.Validators[0].(func(string) error)
-	// paymentorderDescStatus is the schema descriptor for status field.
-	paymentorderDescStatus := paymentorderFields[22].Descriptor()
-	// paymentorder.DefaultStatus holds the default value on creation for the status field.
-	paymentorder.DefaultStatus = paymentorderDescStatus.Default.(string)
-	// paymentorder.StatusValidator is a validator for the "status" field. It is called by the builders before save.
-	paymentorder.StatusValidator = paymentorderDescStatus.Validators[0].(func(string) error)
-	// paymentorderDescRefundAmount is the schema descriptor for refund_amount field.
-	paymentorderDescRefundAmount := paymentorderFields[23].Descriptor()
-	// paymentorder.DefaultRefundAmount holds the default value on creation for the refund_amount field.
-	paymentorder.DefaultRefundAmount = paymentorderDescRefundAmount.Default.(float64)
-	// paymentorderDescForceRefund is the schema descriptor for force_refund field.
-	paymentorderDescForceRefund := paymentorderFields[26].Descriptor()
-	// paymentorder.DefaultForceRefund holds the default value on creation for the force_refund field.
-	paymentorder.DefaultForceRefund = paymentorderDescForceRefund.Default.(bool)
-	// paymentorderDescRefundRequestedBy is the schema descriptor for refund_requested_by field.
-	paymentorderDescRefundRequestedBy := paymentorderFields[29].Descriptor()
-	// paymentorder.RefundRequestedByValidator is a validator for the "refund_requested_by" field. It is called by the builders before save.
-	paymentorder.RefundRequestedByValidator = paymentorderDescRefundRequestedBy.Validators[0].(func(string) error)
-	// paymentorderDescClientIP is the schema descriptor for client_ip field.
-	paymentorderDescClientIP := paymentorderFields[35].Descriptor()
-	// paymentorder.ClientIPValidator is a validator for the "client_ip" field. It is called by the builders before save.
-	paymentorder.ClientIPValidator = paymentorderDescClientIP.Validators[0].(func(string) error)
-	// paymentorderDescSrcHost is the schema descriptor for src_host field.
-	paymentorderDescSrcHost := paymentorderFields[36].Descriptor()
-	// paymentorder.SrcHostValidator is a validator for the "src_host" field. It is called by the builders before save.
-	paymentorder.SrcHostValidator = paymentorderDescSrcHost.Validators[0].(func(string) error)
-	// paymentorderDescCreatedAt is the schema descriptor for created_at field.
-	paymentorderDescCreatedAt := paymentorderFields[38].Descriptor()
-	// paymentorder.DefaultCreatedAt holds the default value on creation for the created_at field.
-	paymentorder.DefaultCreatedAt = paymentorderDescCreatedAt.Default.(func() time.Time)
-	// paymentorderDescUpdatedAt is the schema descriptor for updated_at field.
-	paymentorderDescUpdatedAt := paymentorderFields[39].Descriptor()
-	// paymentorder.DefaultUpdatedAt holds the default value on creation for the updated_at field.
-	paymentorder.DefaultUpdatedAt = paymentorderDescUpdatedAt.Default.(func() time.Time)
-	// paymentorder.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
-	paymentorder.UpdateDefaultUpdatedAt = paymentorderDescUpdatedAt.UpdateDefault.(func() time.Time)
-	paymentproviderinstanceFields := schema.PaymentProviderInstance{}.Fields()
-	_ = paymentproviderinstanceFields
-	// paymentproviderinstanceDescProviderKey is the schema descriptor for provider_key field.
-	paymentproviderinstanceDescProviderKey := paymentproviderinstanceFields[0].Descriptor()
-	// paymentproviderinstance.ProviderKeyValidator is a validator for the "provider_key" field. It is called by the builders before save.
-	paymentproviderinstance.ProviderKeyValidator = func() func(string) error {
-		validators := paymentproviderinstanceDescProviderKey.Validators
-		fns := [...]func(string) error{
-			validators[0].(func(string) error),
-			validators[1].(func(string) error),
-		}
-		return func(provider_key string) error {
-			for _, fn := range fns {
-				if err := fn(provider_key); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}()
-	// paymentproviderinstanceDescName is the schema descriptor for name field.
-	paymentproviderinstanceDescName := paymentproviderinstanceFields[1].Descriptor()
-	// paymentproviderinstance.DefaultName holds the default value on creation for the name field.
-	paymentproviderinstance.DefaultName = paymentproviderinstanceDescName.Default.(string)
-	// paymentproviderinstance.NameValidator is a validator for the "name" field. It is called by the builders before save.
-	paymentproviderinstance.NameValidator = paymentproviderinstanceDescName.Validators[0].(func(string) error)
-	// paymentproviderinstanceDescSupportedTypes is the schema descriptor for supported_types field.
-	paymentproviderinstanceDescSupportedTypes := paymentproviderinstanceFields[3].Descriptor()
-	// paymentproviderinstance.DefaultSupportedTypes holds the default value on creation for the supported_types field.
-	paymentproviderinstance.DefaultSupportedTypes = paymentproviderinstanceDescSupportedTypes.Default.(string)
-	// paymentproviderinstance.SupportedTypesValidator is a validator for the "supported_types" field. It is called by the builders before save.
-	paymentproviderinstance.SupportedTypesValidator = paymentproviderinstanceDescSupportedTypes.Validators[0].(func(string) error)
-	// paymentproviderinstanceDescEnabled is the schema descriptor for enabled field.
-	paymentproviderinstanceDescEnabled := paymentproviderinstanceFields[4].Descriptor()
-	// paymentproviderinstance.DefaultEnabled holds the default value on creation for the enabled field.
-	paymentproviderinstance.DefaultEnabled = paymentproviderinstanceDescEnabled.Default.(bool)
-	// paymentproviderinstanceDescPaymentMode is the schema descriptor for payment_mode field.
-	paymentproviderinstanceDescPaymentMode := paymentproviderinstanceFields[5].Descriptor()
-	// paymentproviderinstance.DefaultPaymentMode holds the default value on creation for the payment_mode field.
-	paymentproviderinstance.DefaultPaymentMode = paymentproviderinstanceDescPaymentMode.Default.(string)
-	// paymentproviderinstance.PaymentModeValidator is a validator for the "payment_mode" field. It is called by the builders before save.
-	paymentproviderinstance.PaymentModeValidator = paymentproviderinstanceDescPaymentMode.Validators[0].(func(string) error)
-	// paymentproviderinstanceDescSortOrder is the schema descriptor for sort_order field.
-	paymentproviderinstanceDescSortOrder := paymentproviderinstanceFields[6].Descriptor()
-	// paymentproviderinstance.DefaultSortOrder holds the default value on creation for the sort_order field.
-	paymentproviderinstance.DefaultSortOrder = paymentproviderinstanceDescSortOrder.Default.(int)
-	// paymentproviderinstanceDescLimits is the schema descriptor for limits field.
-	paymentproviderinstanceDescLimits := paymentproviderinstanceFields[7].Descriptor()
-	// paymentproviderinstance.DefaultLimits holds the default value on creation for the limits field.
-	paymentproviderinstance.DefaultLimits = paymentproviderinstanceDescLimits.Default.(string)
-	// paymentproviderinstanceDescRefundEnabled is the schema descriptor for refund_enabled field.
-	paymentproviderinstanceDescRefundEnabled := paymentproviderinstanceFields[8].Descriptor()
-	// paymentproviderinstance.DefaultRefundEnabled holds the default value on creation for the refund_enabled field.
-	paymentproviderinstance.DefaultRefundEnabled = paymentproviderinstanceDescRefundEnabled.Default.(bool)
-	// paymentproviderinstanceDescAllowUserRefund is the schema descriptor for allow_user_refund field.
-	paymentproviderinstanceDescAllowUserRefund := paymentproviderinstanceFields[9].Descriptor()
-	// paymentproviderinstance.DefaultAllowUserRefund holds the default value on creation for the allow_user_refund field.
-	paymentproviderinstance.DefaultAllowUserRefund = paymentproviderinstanceDescAllowUserRefund.Default.(bool)
-	// paymentproviderinstanceDescCreatedAt is the schema descriptor for created_at field.
-	paymentproviderinstanceDescCreatedAt := paymentproviderinstanceFields[10].Descriptor()
-	// paymentproviderinstance.DefaultCreatedAt holds the default value on creation for the created_at field.
-	paymentproviderinstance.DefaultCreatedAt = paymentproviderinstanceDescCreatedAt.Default.(func() time.Time)
-	// paymentproviderinstanceDescUpdatedAt is the schema descriptor for updated_at field.
-	paymentproviderinstanceDescUpdatedAt := paymentproviderinstanceFields[11].Descriptor()
-	// paymentproviderinstance.DefaultUpdatedAt holds the default value on creation for the updated_at field.
-	paymentproviderinstance.DefaultUpdatedAt = paymentproviderinstanceDescUpdatedAt.Default.(func() time.Time)
-	// paymentproviderinstance.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
-	paymentproviderinstance.UpdateDefaultUpdatedAt = paymentproviderinstanceDescUpdatedAt.UpdateDefault.(func() time.Time)
 	pendingauthsessionMixin := schema.PendingAuthSession{}.Mixin()
 	pendingauthsessionMixinFields0 := pendingauthsessionMixin[0].Fields()
 	_ = pendingauthsessionMixinFields0
@@ -1576,60 +1389,6 @@ func init() {
 	pendingauthsessionDescCompletionCodeHash := pendingauthsessionFields[12].Descriptor()
 	// pendingauthsession.DefaultCompletionCodeHash holds the default value on creation for the completion_code_hash field.
 	pendingauthsession.DefaultCompletionCodeHash = pendingauthsessionDescCompletionCodeHash.Default.(string)
-	promocodeFields := schema.PromoCode{}.Fields()
-	_ = promocodeFields
-	// promocodeDescCode is the schema descriptor for code field.
-	promocodeDescCode := promocodeFields[0].Descriptor()
-	// promocode.CodeValidator is a validator for the "code" field. It is called by the builders before save.
-	promocode.CodeValidator = func() func(string) error {
-		validators := promocodeDescCode.Validators
-		fns := [...]func(string) error{
-			validators[0].(func(string) error),
-			validators[1].(func(string) error),
-		}
-		return func(code string) error {
-			for _, fn := range fns {
-				if err := fn(code); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}()
-	// promocodeDescBonusAmount is the schema descriptor for bonus_amount field.
-	promocodeDescBonusAmount := promocodeFields[1].Descriptor()
-	// promocode.DefaultBonusAmount holds the default value on creation for the bonus_amount field.
-	promocode.DefaultBonusAmount = promocodeDescBonusAmount.Default.(float64)
-	// promocodeDescMaxUses is the schema descriptor for max_uses field.
-	promocodeDescMaxUses := promocodeFields[2].Descriptor()
-	// promocode.DefaultMaxUses holds the default value on creation for the max_uses field.
-	promocode.DefaultMaxUses = promocodeDescMaxUses.Default.(int)
-	// promocodeDescUsedCount is the schema descriptor for used_count field.
-	promocodeDescUsedCount := promocodeFields[3].Descriptor()
-	// promocode.DefaultUsedCount holds the default value on creation for the used_count field.
-	promocode.DefaultUsedCount = promocodeDescUsedCount.Default.(int)
-	// promocodeDescStatus is the schema descriptor for status field.
-	promocodeDescStatus := promocodeFields[4].Descriptor()
-	// promocode.DefaultStatus holds the default value on creation for the status field.
-	promocode.DefaultStatus = promocodeDescStatus.Default.(string)
-	// promocode.StatusValidator is a validator for the "status" field. It is called by the builders before save.
-	promocode.StatusValidator = promocodeDescStatus.Validators[0].(func(string) error)
-	// promocodeDescCreatedAt is the schema descriptor for created_at field.
-	promocodeDescCreatedAt := promocodeFields[7].Descriptor()
-	// promocode.DefaultCreatedAt holds the default value on creation for the created_at field.
-	promocode.DefaultCreatedAt = promocodeDescCreatedAt.Default.(func() time.Time)
-	// promocodeDescUpdatedAt is the schema descriptor for updated_at field.
-	promocodeDescUpdatedAt := promocodeFields[8].Descriptor()
-	// promocode.DefaultUpdatedAt holds the default value on creation for the updated_at field.
-	promocode.DefaultUpdatedAt = promocodeDescUpdatedAt.Default.(func() time.Time)
-	// promocode.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
-	promocode.UpdateDefaultUpdatedAt = promocodeDescUpdatedAt.UpdateDefault.(func() time.Time)
-	promocodeusageFields := schema.PromoCodeUsage{}.Fields()
-	_ = promocodeusageFields
-	// promocodeusageDescUsedAt is the schema descriptor for used_at field.
-	promocodeusageDescUsedAt := promocodeusageFields[3].Descriptor()
-	// promocodeusage.DefaultUsedAt holds the default value on creation for the used_at field.
-	promocodeusage.DefaultUsedAt = promocodeusageDescUsedAt.Default.(func() time.Time)
 	proxyMixin := schema.Proxy{}.Mixin()
 	proxyMixinFields0 := proxyMixin[0].Fields()
 	_ = proxyMixinFields0
@@ -1723,50 +1482,6 @@ func init() {
 	proxyDescExpiryWarnDays := proxyFields[10].Descriptor()
 	// proxy.DefaultExpiryWarnDays holds the default value on creation for the expiry_warn_days field.
 	proxy.DefaultExpiryWarnDays = proxyDescExpiryWarnDays.Default.(int)
-	redeemcodeFields := schema.RedeemCode{}.Fields()
-	_ = redeemcodeFields
-	// redeemcodeDescCode is the schema descriptor for code field.
-	redeemcodeDescCode := redeemcodeFields[0].Descriptor()
-	// redeemcode.CodeValidator is a validator for the "code" field. It is called by the builders before save.
-	redeemcode.CodeValidator = func() func(string) error {
-		validators := redeemcodeDescCode.Validators
-		fns := [...]func(string) error{
-			validators[0].(func(string) error),
-			validators[1].(func(string) error),
-		}
-		return func(code string) error {
-			for _, fn := range fns {
-				if err := fn(code); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}()
-	// redeemcodeDescType is the schema descriptor for type field.
-	redeemcodeDescType := redeemcodeFields[1].Descriptor()
-	// redeemcode.DefaultType holds the default value on creation for the type field.
-	redeemcode.DefaultType = redeemcodeDescType.Default.(string)
-	// redeemcode.TypeValidator is a validator for the "type" field. It is called by the builders before save.
-	redeemcode.TypeValidator = redeemcodeDescType.Validators[0].(func(string) error)
-	// redeemcodeDescValue is the schema descriptor for value field.
-	redeemcodeDescValue := redeemcodeFields[2].Descriptor()
-	// redeemcode.DefaultValue holds the default value on creation for the value field.
-	redeemcode.DefaultValue = redeemcodeDescValue.Default.(float64)
-	// redeemcodeDescStatus is the schema descriptor for status field.
-	redeemcodeDescStatus := redeemcodeFields[3].Descriptor()
-	// redeemcode.DefaultStatus holds the default value on creation for the status field.
-	redeemcode.DefaultStatus = redeemcodeDescStatus.Default.(string)
-	// redeemcode.StatusValidator is a validator for the "status" field. It is called by the builders before save.
-	redeemcode.StatusValidator = redeemcodeDescStatus.Validators[0].(func(string) error)
-	// redeemcodeDescCreatedAt is the schema descriptor for created_at field.
-	redeemcodeDescCreatedAt := redeemcodeFields[7].Descriptor()
-	// redeemcode.DefaultCreatedAt holds the default value on creation for the created_at field.
-	redeemcode.DefaultCreatedAt = redeemcodeDescCreatedAt.Default.(func() time.Time)
-	// redeemcodeDescValidityDays is the schema descriptor for validity_days field.
-	redeemcodeDescValidityDays := redeemcodeFields[10].Descriptor()
-	// redeemcode.DefaultValidityDays holds the default value on creation for the validity_days field.
-	redeemcode.DefaultValidityDays = redeemcodeDescValidityDays.Default.(int)
 	securitysecretMixin := schema.SecuritySecret{}.Mixin()
 	securitysecretMixinFields0 := securitysecretMixin[0].Fields()
 	_ = securitysecretMixinFields0
@@ -1830,74 +1545,6 @@ func init() {
 	setting.DefaultUpdatedAt = settingDescUpdatedAt.Default.(func() time.Time)
 	// setting.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	setting.UpdateDefaultUpdatedAt = settingDescUpdatedAt.UpdateDefault.(func() time.Time)
-	subscriptionplanFields := schema.SubscriptionPlan{}.Fields()
-	_ = subscriptionplanFields
-	// subscriptionplanDescName is the schema descriptor for name field.
-	subscriptionplanDescName := subscriptionplanFields[1].Descriptor()
-	// subscriptionplan.NameValidator is a validator for the "name" field. It is called by the builders before save.
-	subscriptionplan.NameValidator = func() func(string) error {
-		validators := subscriptionplanDescName.Validators
-		fns := [...]func(string) error{
-			validators[0].(func(string) error),
-			validators[1].(func(string) error),
-		}
-		return func(name string) error {
-			for _, fn := range fns {
-				if err := fn(name); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}()
-	// subscriptionplanDescDescription is the schema descriptor for description field.
-	subscriptionplanDescDescription := subscriptionplanFields[2].Descriptor()
-	// subscriptionplan.DefaultDescription holds the default value on creation for the description field.
-	subscriptionplan.DefaultDescription = subscriptionplanDescDescription.Default.(string)
-	// subscriptionplanDescCurrency is the schema descriptor for currency field.
-	subscriptionplanDescCurrency := subscriptionplanFields[5].Descriptor()
-	// subscriptionplan.DefaultCurrency holds the default value on creation for the currency field.
-	subscriptionplan.DefaultCurrency = subscriptionplanDescCurrency.Default.(string)
-	// subscriptionplan.CurrencyValidator is a validator for the "currency" field. It is called by the builders before save.
-	subscriptionplan.CurrencyValidator = subscriptionplanDescCurrency.Validators[0].(func(string) error)
-	// subscriptionplanDescValidityDays is the schema descriptor for validity_days field.
-	subscriptionplanDescValidityDays := subscriptionplanFields[6].Descriptor()
-	// subscriptionplan.DefaultValidityDays holds the default value on creation for the validity_days field.
-	subscriptionplan.DefaultValidityDays = subscriptionplanDescValidityDays.Default.(int)
-	// subscriptionplanDescValidityUnit is the schema descriptor for validity_unit field.
-	subscriptionplanDescValidityUnit := subscriptionplanFields[7].Descriptor()
-	// subscriptionplan.DefaultValidityUnit holds the default value on creation for the validity_unit field.
-	subscriptionplan.DefaultValidityUnit = subscriptionplanDescValidityUnit.Default.(string)
-	// subscriptionplan.ValidityUnitValidator is a validator for the "validity_unit" field. It is called by the builders before save.
-	subscriptionplan.ValidityUnitValidator = subscriptionplanDescValidityUnit.Validators[0].(func(string) error)
-	// subscriptionplanDescFeatures is the schema descriptor for features field.
-	subscriptionplanDescFeatures := subscriptionplanFields[8].Descriptor()
-	// subscriptionplan.DefaultFeatures holds the default value on creation for the features field.
-	subscriptionplan.DefaultFeatures = subscriptionplanDescFeatures.Default.(string)
-	// subscriptionplanDescProductName is the schema descriptor for product_name field.
-	subscriptionplanDescProductName := subscriptionplanFields[9].Descriptor()
-	// subscriptionplan.DefaultProductName holds the default value on creation for the product_name field.
-	subscriptionplan.DefaultProductName = subscriptionplanDescProductName.Default.(string)
-	// subscriptionplan.ProductNameValidator is a validator for the "product_name" field. It is called by the builders before save.
-	subscriptionplan.ProductNameValidator = subscriptionplanDescProductName.Validators[0].(func(string) error)
-	// subscriptionplanDescForSale is the schema descriptor for for_sale field.
-	subscriptionplanDescForSale := subscriptionplanFields[10].Descriptor()
-	// subscriptionplan.DefaultForSale holds the default value on creation for the for_sale field.
-	subscriptionplan.DefaultForSale = subscriptionplanDescForSale.Default.(bool)
-	// subscriptionplanDescSortOrder is the schema descriptor for sort_order field.
-	subscriptionplanDescSortOrder := subscriptionplanFields[11].Descriptor()
-	// subscriptionplan.DefaultSortOrder holds the default value on creation for the sort_order field.
-	subscriptionplan.DefaultSortOrder = subscriptionplanDescSortOrder.Default.(int)
-	// subscriptionplanDescCreatedAt is the schema descriptor for created_at field.
-	subscriptionplanDescCreatedAt := subscriptionplanFields[12].Descriptor()
-	// subscriptionplan.DefaultCreatedAt holds the default value on creation for the created_at field.
-	subscriptionplan.DefaultCreatedAt = subscriptionplanDescCreatedAt.Default.(func() time.Time)
-	// subscriptionplanDescUpdatedAt is the schema descriptor for updated_at field.
-	subscriptionplanDescUpdatedAt := subscriptionplanFields[13].Descriptor()
-	// subscriptionplan.DefaultUpdatedAt holds the default value on creation for the updated_at field.
-	subscriptionplan.DefaultUpdatedAt = subscriptionplanDescUpdatedAt.Default.(func() time.Time)
-	// subscriptionplan.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
-	subscriptionplan.UpdateDefaultUpdatedAt = subscriptionplanDescUpdatedAt.UpdateDefault.(func() time.Time)
 	tlsfingerprintprofileMixin := schema.TLSFingerprintProfile{}.Mixin()
 	tlsfingerprintprofileMixinFields0 := tlsfingerprintprofileMixin[0].Fields()
 	_ = tlsfingerprintprofileMixinFields0
@@ -2035,119 +1682,119 @@ func init() {
 	// usagelog.BillingModeValidator is a validator for the "billing_mode" field. It is called by the builders before save.
 	usagelog.BillingModeValidator = usagelogDescBillingMode.Validators[0].(func(string) error)
 	// usagelogDescInputTokens is the schema descriptor for input_tokens field.
-	usagelogDescInputTokens := usagelogFields[15].Descriptor()
+	usagelogDescInputTokens := usagelogFields[14].Descriptor()
 	// usagelog.DefaultInputTokens holds the default value on creation for the input_tokens field.
 	usagelog.DefaultInputTokens = usagelogDescInputTokens.Default.(int)
 	// usagelogDescOutputTokens is the schema descriptor for output_tokens field.
-	usagelogDescOutputTokens := usagelogFields[16].Descriptor()
+	usagelogDescOutputTokens := usagelogFields[15].Descriptor()
 	// usagelog.DefaultOutputTokens holds the default value on creation for the output_tokens field.
 	usagelog.DefaultOutputTokens = usagelogDescOutputTokens.Default.(int)
 	// usagelogDescCacheCreationTokens is the schema descriptor for cache_creation_tokens field.
-	usagelogDescCacheCreationTokens := usagelogFields[17].Descriptor()
+	usagelogDescCacheCreationTokens := usagelogFields[16].Descriptor()
 	// usagelog.DefaultCacheCreationTokens holds the default value on creation for the cache_creation_tokens field.
 	usagelog.DefaultCacheCreationTokens = usagelogDescCacheCreationTokens.Default.(int)
 	// usagelogDescCacheReadTokens is the schema descriptor for cache_read_tokens field.
-	usagelogDescCacheReadTokens := usagelogFields[18].Descriptor()
+	usagelogDescCacheReadTokens := usagelogFields[17].Descriptor()
 	// usagelog.DefaultCacheReadTokens holds the default value on creation for the cache_read_tokens field.
 	usagelog.DefaultCacheReadTokens = usagelogDescCacheReadTokens.Default.(int)
 	// usagelogDescCacheCreation5mTokens is the schema descriptor for cache_creation_5m_tokens field.
-	usagelogDescCacheCreation5mTokens := usagelogFields[19].Descriptor()
+	usagelogDescCacheCreation5mTokens := usagelogFields[18].Descriptor()
 	// usagelog.DefaultCacheCreation5mTokens holds the default value on creation for the cache_creation_5m_tokens field.
 	usagelog.DefaultCacheCreation5mTokens = usagelogDescCacheCreation5mTokens.Default.(int)
 	// usagelogDescCacheCreation1hTokens is the schema descriptor for cache_creation_1h_tokens field.
-	usagelogDescCacheCreation1hTokens := usagelogFields[20].Descriptor()
+	usagelogDescCacheCreation1hTokens := usagelogFields[19].Descriptor()
 	// usagelog.DefaultCacheCreation1hTokens holds the default value on creation for the cache_creation_1h_tokens field.
 	usagelog.DefaultCacheCreation1hTokens = usagelogDescCacheCreation1hTokens.Default.(int)
 	// usagelogDescCacheCreation30mTokens is the schema descriptor for cache_creation_30m_tokens field.
-	usagelogDescCacheCreation30mTokens := usagelogFields[21].Descriptor()
+	usagelogDescCacheCreation30mTokens := usagelogFields[20].Descriptor()
 	// usagelog.DefaultCacheCreation30mTokens holds the default value on creation for the cache_creation_30m_tokens field.
 	usagelog.DefaultCacheCreation30mTokens = usagelogDescCacheCreation30mTokens.Default.(int)
 	// usagelogDescCacheCreation12hTokens is the schema descriptor for cache_creation_12h_tokens field.
-	usagelogDescCacheCreation12hTokens := usagelogFields[22].Descriptor()
+	usagelogDescCacheCreation12hTokens := usagelogFields[21].Descriptor()
 	// usagelog.DefaultCacheCreation12hTokens holds the default value on creation for the cache_creation_12h_tokens field.
 	usagelog.DefaultCacheCreation12hTokens = usagelogDescCacheCreation12hTokens.Default.(int)
 	// usagelogDescInputCost is the schema descriptor for input_cost field.
-	usagelogDescInputCost := usagelogFields[23].Descriptor()
+	usagelogDescInputCost := usagelogFields[22].Descriptor()
 	// usagelog.DefaultInputCost holds the default value on creation for the input_cost field.
 	usagelog.DefaultInputCost = usagelogDescInputCost.Default.(float64)
 	// usagelogDescOutputCost is the schema descriptor for output_cost field.
-	usagelogDescOutputCost := usagelogFields[24].Descriptor()
+	usagelogDescOutputCost := usagelogFields[23].Descriptor()
 	// usagelog.DefaultOutputCost holds the default value on creation for the output_cost field.
 	usagelog.DefaultOutputCost = usagelogDescOutputCost.Default.(float64)
 	// usagelogDescCacheCreationCost is the schema descriptor for cache_creation_cost field.
-	usagelogDescCacheCreationCost := usagelogFields[25].Descriptor()
+	usagelogDescCacheCreationCost := usagelogFields[24].Descriptor()
 	// usagelog.DefaultCacheCreationCost holds the default value on creation for the cache_creation_cost field.
 	usagelog.DefaultCacheCreationCost = usagelogDescCacheCreationCost.Default.(float64)
 	// usagelogDescCacheReadCost is the schema descriptor for cache_read_cost field.
-	usagelogDescCacheReadCost := usagelogFields[26].Descriptor()
+	usagelogDescCacheReadCost := usagelogFields[25].Descriptor()
 	// usagelog.DefaultCacheReadCost holds the default value on creation for the cache_read_cost field.
 	usagelog.DefaultCacheReadCost = usagelogDescCacheReadCost.Default.(float64)
 	// usagelogDescTotalCost is the schema descriptor for total_cost field.
-	usagelogDescTotalCost := usagelogFields[27].Descriptor()
+	usagelogDescTotalCost := usagelogFields[26].Descriptor()
 	// usagelog.DefaultTotalCost holds the default value on creation for the total_cost field.
 	usagelog.DefaultTotalCost = usagelogDescTotalCost.Default.(float64)
 	// usagelogDescActualCost is the schema descriptor for actual_cost field.
-	usagelogDescActualCost := usagelogFields[28].Descriptor()
+	usagelogDescActualCost := usagelogFields[27].Descriptor()
 	// usagelog.DefaultActualCost holds the default value on creation for the actual_cost field.
 	usagelog.DefaultActualCost = usagelogDescActualCost.Default.(float64)
 	// usagelogDescRateMultiplier is the schema descriptor for rate_multiplier field.
-	usagelogDescRateMultiplier := usagelogFields[29].Descriptor()
+	usagelogDescRateMultiplier := usagelogFields[28].Descriptor()
 	// usagelog.DefaultRateMultiplier holds the default value on creation for the rate_multiplier field.
 	usagelog.DefaultRateMultiplier = usagelogDescRateMultiplier.Default.(float64)
 	// usagelogDescLongContextBillingApplied is the schema descriptor for long_context_billing_applied field.
-	usagelogDescLongContextBillingApplied := usagelogFields[30].Descriptor()
+	usagelogDescLongContextBillingApplied := usagelogFields[29].Descriptor()
 	// usagelog.DefaultLongContextBillingApplied holds the default value on creation for the long_context_billing_applied field.
 	usagelog.DefaultLongContextBillingApplied = usagelogDescLongContextBillingApplied.Default.(bool)
 	// usagelogDescBillingType is the schema descriptor for billing_type field.
-	usagelogDescBillingType := usagelogFields[32].Descriptor()
+	usagelogDescBillingType := usagelogFields[31].Descriptor()
 	// usagelog.DefaultBillingType holds the default value on creation for the billing_type field.
 	usagelog.DefaultBillingType = usagelogDescBillingType.Default.(int8)
 	// usagelogDescStream is the schema descriptor for stream field.
-	usagelogDescStream := usagelogFields[33].Descriptor()
+	usagelogDescStream := usagelogFields[32].Descriptor()
 	// usagelog.DefaultStream holds the default value on creation for the stream field.
 	usagelog.DefaultStream = usagelogDescStream.Default.(bool)
 	// usagelogDescUserAgent is the schema descriptor for user_agent field.
-	usagelogDescUserAgent := usagelogFields[36].Descriptor()
+	usagelogDescUserAgent := usagelogFields[35].Descriptor()
 	// usagelog.UserAgentValidator is a validator for the "user_agent" field. It is called by the builders before save.
 	usagelog.UserAgentValidator = usagelogDescUserAgent.Validators[0].(func(string) error)
 	// usagelogDescIPAddress is the schema descriptor for ip_address field.
-	usagelogDescIPAddress := usagelogFields[37].Descriptor()
+	usagelogDescIPAddress := usagelogFields[36].Descriptor()
 	// usagelog.IPAddressValidator is a validator for the "ip_address" field. It is called by the builders before save.
 	usagelog.IPAddressValidator = usagelogDescIPAddress.Validators[0].(func(string) error)
 	// usagelogDescImageCount is the schema descriptor for image_count field.
-	usagelogDescImageCount := usagelogFields[38].Descriptor()
+	usagelogDescImageCount := usagelogFields[37].Descriptor()
 	// usagelog.DefaultImageCount holds the default value on creation for the image_count field.
 	usagelog.DefaultImageCount = usagelogDescImageCount.Default.(int)
 	// usagelogDescImageSize is the schema descriptor for image_size field.
-	usagelogDescImageSize := usagelogFields[39].Descriptor()
+	usagelogDescImageSize := usagelogFields[38].Descriptor()
 	// usagelog.ImageSizeValidator is a validator for the "image_size" field. It is called by the builders before save.
 	usagelog.ImageSizeValidator = usagelogDescImageSize.Validators[0].(func(string) error)
 	// usagelogDescImageInputSize is the schema descriptor for image_input_size field.
-	usagelogDescImageInputSize := usagelogFields[40].Descriptor()
+	usagelogDescImageInputSize := usagelogFields[39].Descriptor()
 	// usagelog.ImageInputSizeValidator is a validator for the "image_input_size" field. It is called by the builders before save.
 	usagelog.ImageInputSizeValidator = usagelogDescImageInputSize.Validators[0].(func(string) error)
 	// usagelogDescImageOutputSize is the schema descriptor for image_output_size field.
-	usagelogDescImageOutputSize := usagelogFields[41].Descriptor()
+	usagelogDescImageOutputSize := usagelogFields[40].Descriptor()
 	// usagelog.ImageOutputSizeValidator is a validator for the "image_output_size" field. It is called by the builders before save.
 	usagelog.ImageOutputSizeValidator = usagelogDescImageOutputSize.Validators[0].(func(string) error)
 	// usagelogDescImageSizeSource is the schema descriptor for image_size_source field.
-	usagelogDescImageSizeSource := usagelogFields[42].Descriptor()
+	usagelogDescImageSizeSource := usagelogFields[41].Descriptor()
 	// usagelog.ImageSizeSourceValidator is a validator for the "image_size_source" field. It is called by the builders before save.
 	usagelog.ImageSizeSourceValidator = usagelogDescImageSizeSource.Validators[0].(func(string) error)
 	// usagelogDescVideoCount is the schema descriptor for video_count field.
-	usagelogDescVideoCount := usagelogFields[44].Descriptor()
+	usagelogDescVideoCount := usagelogFields[43].Descriptor()
 	// usagelog.DefaultVideoCount holds the default value on creation for the video_count field.
 	usagelog.DefaultVideoCount = usagelogDescVideoCount.Default.(int)
 	// usagelogDescVideoResolution is the schema descriptor for video_resolution field.
-	usagelogDescVideoResolution := usagelogFields[45].Descriptor()
+	usagelogDescVideoResolution := usagelogFields[44].Descriptor()
 	// usagelog.VideoResolutionValidator is a validator for the "video_resolution" field. It is called by the builders before save.
 	usagelog.VideoResolutionValidator = usagelogDescVideoResolution.Validators[0].(func(string) error)
 	// usagelogDescCacheTTLOverridden is the schema descriptor for cache_ttl_overridden field.
-	usagelogDescCacheTTLOverridden := usagelogFields[47].Descriptor()
+	usagelogDescCacheTTLOverridden := usagelogFields[46].Descriptor()
 	// usagelog.DefaultCacheTTLOverridden holds the default value on creation for the cache_ttl_overridden field.
 	usagelog.DefaultCacheTTLOverridden = usagelogDescCacheTTLOverridden.Default.(bool)
 	// usagelogDescCreatedAt is the schema descriptor for created_at field.
-	usagelogDescCreatedAt := usagelogFields[48].Descriptor()
+	usagelogDescCreatedAt := usagelogFields[47].Descriptor()
 	// usagelog.DefaultCreatedAt holds the default value on creation for the created_at field.
 	usagelog.DefaultCreatedAt = usagelogDescCreatedAt.Default.(func() time.Time)
 	userMixin := schema.User{}.Mixin()
@@ -2393,87 +2040,4 @@ func init() {
 	userattributevalueDescValue := userattributevalueFields[2].Descriptor()
 	// userattributevalue.DefaultValue holds the default value on creation for the value field.
 	userattributevalue.DefaultValue = userattributevalueDescValue.Default.(string)
-	userplatformquotaMixin := schema.UserPlatformQuota{}.Mixin()
-	userplatformquotaMixinFields0 := userplatformquotaMixin[0].Fields()
-	_ = userplatformquotaMixinFields0
-	userplatformquotaFields := schema.UserPlatformQuota{}.Fields()
-	_ = userplatformquotaFields
-	// userplatformquotaDescCreatedAt is the schema descriptor for created_at field.
-	userplatformquotaDescCreatedAt := userplatformquotaMixinFields0[0].Descriptor()
-	// userplatformquota.DefaultCreatedAt holds the default value on creation for the created_at field.
-	userplatformquota.DefaultCreatedAt = userplatformquotaDescCreatedAt.Default.(func() time.Time)
-	// userplatformquotaDescUpdatedAt is the schema descriptor for updated_at field.
-	userplatformquotaDescUpdatedAt := userplatformquotaMixinFields0[1].Descriptor()
-	// userplatformquota.DefaultUpdatedAt holds the default value on creation for the updated_at field.
-	userplatformquota.DefaultUpdatedAt = userplatformquotaDescUpdatedAt.Default.(func() time.Time)
-	// userplatformquota.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
-	userplatformquota.UpdateDefaultUpdatedAt = userplatformquotaDescUpdatedAt.UpdateDefault.(func() time.Time)
-	// userplatformquotaDescPlatform is the schema descriptor for platform field.
-	userplatformquotaDescPlatform := userplatformquotaFields[1].Descriptor()
-	// userplatformquota.PlatformValidator is a validator for the "platform" field. It is called by the builders before save.
-	userplatformquota.PlatformValidator = func() func(string) error {
-		validators := userplatformquotaDescPlatform.Validators
-		fns := [...]func(string) error{
-			validators[0].(func(string) error),
-			validators[1].(func(string) error),
-			validators[2].(func(string) error),
-		}
-		return func(platform string) error {
-			for _, fn := range fns {
-				if err := fn(platform); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}()
-	// userplatformquotaDescDailyUsageCredits is the schema descriptor for daily_usage_credits field.
-	userplatformquotaDescDailyUsageCredits := userplatformquotaFields[5].Descriptor()
-	// userplatformquota.DefaultDailyUsageCredits holds the default value on creation for the daily_usage_credits field.
-	userplatformquota.DefaultDailyUsageCredits = userplatformquotaDescDailyUsageCredits.Default.(float64)
-	// userplatformquotaDescWeeklyUsageCredits is the schema descriptor for weekly_usage_credits field.
-	userplatformquotaDescWeeklyUsageCredits := userplatformquotaFields[6].Descriptor()
-	// userplatformquota.DefaultWeeklyUsageCredits holds the default value on creation for the weekly_usage_credits field.
-	userplatformquota.DefaultWeeklyUsageCredits = userplatformquotaDescWeeklyUsageCredits.Default.(float64)
-	// userplatformquotaDescMonthlyUsageCredits is the schema descriptor for monthly_usage_credits field.
-	userplatformquotaDescMonthlyUsageCredits := userplatformquotaFields[7].Descriptor()
-	// userplatformquota.DefaultMonthlyUsageCredits holds the default value on creation for the monthly_usage_credits field.
-	userplatformquota.DefaultMonthlyUsageCredits = userplatformquotaDescMonthlyUsageCredits.Default.(float64)
-	usersubscriptionMixin := schema.UserSubscription{}.Mixin()
-	usersubscriptionMixinFields0 := usersubscriptionMixin[0].Fields()
-	_ = usersubscriptionMixinFields0
-	usersubscriptionFields := schema.UserSubscription{}.Fields()
-	_ = usersubscriptionFields
-	// usersubscriptionDescCreatedAt is the schema descriptor for created_at field.
-	usersubscriptionDescCreatedAt := usersubscriptionMixinFields0[0].Descriptor()
-	// usersubscription.DefaultCreatedAt holds the default value on creation for the created_at field.
-	usersubscription.DefaultCreatedAt = usersubscriptionDescCreatedAt.Default.(func() time.Time)
-	// usersubscriptionDescUpdatedAt is the schema descriptor for updated_at field.
-	usersubscriptionDescUpdatedAt := usersubscriptionMixinFields0[1].Descriptor()
-	// usersubscription.DefaultUpdatedAt holds the default value on creation for the updated_at field.
-	usersubscription.DefaultUpdatedAt = usersubscriptionDescUpdatedAt.Default.(func() time.Time)
-	// usersubscription.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
-	usersubscription.UpdateDefaultUpdatedAt = usersubscriptionDescUpdatedAt.UpdateDefault.(func() time.Time)
-	// usersubscriptionDescStatus is the schema descriptor for status field.
-	usersubscriptionDescStatus := usersubscriptionFields[4].Descriptor()
-	// usersubscription.DefaultStatus holds the default value on creation for the status field.
-	usersubscription.DefaultStatus = usersubscriptionDescStatus.Default.(string)
-	// usersubscription.StatusValidator is a validator for the "status" field. It is called by the builders before save.
-	usersubscription.StatusValidator = usersubscriptionDescStatus.Validators[0].(func(string) error)
-	// usersubscriptionDescDailyUsageCredits is the schema descriptor for daily_usage_credits field.
-	usersubscriptionDescDailyUsageCredits := usersubscriptionFields[8].Descriptor()
-	// usersubscription.DefaultDailyUsageCredits holds the default value on creation for the daily_usage_credits field.
-	usersubscription.DefaultDailyUsageCredits = usersubscriptionDescDailyUsageCredits.Default.(float64)
-	// usersubscriptionDescWeeklyUsageCredits is the schema descriptor for weekly_usage_credits field.
-	usersubscriptionDescWeeklyUsageCredits := usersubscriptionFields[9].Descriptor()
-	// usersubscription.DefaultWeeklyUsageCredits holds the default value on creation for the weekly_usage_credits field.
-	usersubscription.DefaultWeeklyUsageCredits = usersubscriptionDescWeeklyUsageCredits.Default.(float64)
-	// usersubscriptionDescMonthlyUsageCredits is the schema descriptor for monthly_usage_credits field.
-	usersubscriptionDescMonthlyUsageCredits := usersubscriptionFields[10].Descriptor()
-	// usersubscription.DefaultMonthlyUsageCredits holds the default value on creation for the monthly_usage_credits field.
-	usersubscription.DefaultMonthlyUsageCredits = usersubscriptionDescMonthlyUsageCredits.Default.(float64)
-	// usersubscriptionDescAssignedAt is the schema descriptor for assigned_at field.
-	usersubscriptionDescAssignedAt := usersubscriptionFields[12].Descriptor()
-	// usersubscription.DefaultAssignedAt holds the default value on creation for the assigned_at field.
-	usersubscription.DefaultAssignedAt = usersubscriptionDescAssignedAt.Default.(func() time.Time)
 }

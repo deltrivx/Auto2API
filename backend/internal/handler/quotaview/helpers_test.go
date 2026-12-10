@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/DeltrivX/Auto2API/internal/pkg/timezone"
-	"github.com/DeltrivX/Auto2API/internal/service"
 )
 
 // TestNextMonthlyResetTimeFrom_FromStart 验证：start 已知时返回 start+30d，不随 now 漂移。
@@ -28,55 +27,6 @@ func TestNextMonthlyResetTimeFrom_NilStart(t *testing.T) {
 	got := NextMonthlyResetTimeFrom(nil, now)
 	if !got.Equal(want) {
 		t.Errorf("NextMonthlyResetTimeFrom(nil): want %v, got %v", want, got)
-	}
-}
-
-// TestLazyZeroQuotaForResponse_MonthlyResetsAt_NotDrifting 验证：
-// 连续两次以不同 now 调用、但 MonthlyWindowStart 相同的 record，
-// monthly_window_resets_at 始终等于 windowStart+30d，不随 now 漂移。
-func TestLazyZeroQuotaForResponse_MonthlyResetsAt_NotDrifting(t *testing.T) {
-	windowStart := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	wantResetsAt := windowStart.Add(30 * 24 * time.Hour).Format(time.RFC3339)
-
-	r := service.UserPlatformQuotaRecord{
-		Platform:            "openai",
-		MonthlyUsageCredits: 5.0,
-		MonthlyWindowStart:  &windowStart,
-	}
-
-	// 第一次调用：now = windowStart + 5d
-	now1 := windowStart.Add(5 * 24 * time.Hour)
-	out1 := LazyZeroQuotaForResponse(r, now1, false)
-	resetsAt1, ok1 := out1["monthly_window_resets_at"]
-	if !ok1 || resetsAt1 == nil {
-		t.Fatal("first call: monthly_window_resets_at should be set for active window")
-	}
-	s1, ok := resetsAt1.(*string)
-	if !ok || s1 == nil {
-		t.Fatalf("first call: monthly_window_resets_at should be *string, got %T", resetsAt1)
-	}
-	if *s1 != wantResetsAt {
-		t.Errorf("first call: want %s, got %s", wantResetsAt, *s1)
-	}
-
-	// 第二次调用：now = windowStart + 10d（不同 now，但 resetsAt 应不变）
-	now2 := windowStart.Add(10 * 24 * time.Hour)
-	out2 := LazyZeroQuotaForResponse(r, now2, false)
-	resetsAt2, ok2 := out2["monthly_window_resets_at"]
-	if !ok2 || resetsAt2 == nil {
-		t.Fatal("second call: monthly_window_resets_at should be set for active window")
-	}
-	s2, ok := resetsAt2.(*string)
-	if !ok || s2 == nil {
-		t.Fatalf("second call: monthly_window_resets_at should be *string, got %T", resetsAt2)
-	}
-	if *s2 != wantResetsAt {
-		t.Errorf("second call: want %s, got %s", wantResetsAt, *s2)
-	}
-
-	// 两次结果必须相等
-	if *s1 != *s2 {
-		t.Errorf("resetsAt drifted between calls: %s vs %s", *s1, *s2)
 	}
 }
 

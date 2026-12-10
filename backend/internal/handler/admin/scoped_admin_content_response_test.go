@@ -39,9 +39,6 @@ type scopedContentReads struct {
 	service.AnnouncementReadRepository
 }
 
-func (scopedContentReads) GetReadMapByUsers(context.Context, int64, []int64) (map[int64]time.Time, error) {
-	return map[int64]time.Time{3: time.Unix(100, 0).UTC()}, nil
-}
 func TestScopedAdminContentHandlersResponseBoundary(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	promo := NewPromoHandler(service.NewPromoService(scopedContentPromoRepo{}, nil, nil, nil, nil))

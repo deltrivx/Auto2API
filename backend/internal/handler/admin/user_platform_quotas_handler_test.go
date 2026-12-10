@@ -26,13 +26,6 @@ func (f *fakeQuotaRepoForAdmin) ListByUser(_ context.Context, _ int64) ([]servic
 	return f.records, f.err
 }
 
-func newAdminQuotaTestContext(w *httptest.ResponseRecorder) *gin.Context {
-	c, _ := gin.CreateTestContext(w)
-	req, _ := http.NewRequest(http.MethodGet, "/", nil)
-	c.Request = req
-	return c
-}
-
 func TestAdminGetUserPlatformQuotas_IncludesWindowStart(t *testing.T) {
 	start := time.Now().Add(-1 * time.Hour)
 	repo := &fakeQuotaRepoForAdmin{records: []service.UserPlatformQuotaRecord{{

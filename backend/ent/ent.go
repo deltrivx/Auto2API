@@ -31,17 +31,10 @@ import (
 	"github.com/DeltrivX/Auto2API/ent/group"
 	"github.com/DeltrivX/Auto2API/ent/idempotencyrecord"
 	"github.com/DeltrivX/Auto2API/ent/identityadoptiondecision"
-	"github.com/DeltrivX/Auto2API/ent/paymentauditlog"
-	"github.com/DeltrivX/Auto2API/ent/paymentorder"
-	"github.com/DeltrivX/Auto2API/ent/paymentproviderinstance"
 	"github.com/DeltrivX/Auto2API/ent/pendingauthsession"
-	"github.com/DeltrivX/Auto2API/ent/promocode"
-	"github.com/DeltrivX/Auto2API/ent/promocodeusage"
 	"github.com/DeltrivX/Auto2API/ent/proxy"
-	"github.com/DeltrivX/Auto2API/ent/redeemcode"
 	"github.com/DeltrivX/Auto2API/ent/securitysecret"
 	"github.com/DeltrivX/Auto2API/ent/setting"
-	"github.com/DeltrivX/Auto2API/ent/subscriptionplan"
 	"github.com/DeltrivX/Auto2API/ent/tlsfingerprintprofile"
 	"github.com/DeltrivX/Auto2API/ent/usagecleanuptask"
 	"github.com/DeltrivX/Auto2API/ent/usagelog"
@@ -49,8 +42,6 @@ import (
 	"github.com/DeltrivX/Auto2API/ent/userallowedgroup"
 	"github.com/DeltrivX/Auto2API/ent/userattributedefinition"
 	"github.com/DeltrivX/Auto2API/ent/userattributevalue"
-	"github.com/DeltrivX/Auto2API/ent/userplatformquota"
-	"github.com/DeltrivX/Auto2API/ent/usersubscription"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -130,17 +121,10 @@ func checkColumn(t, c string) error {
 			group.Table:                         group.ValidColumn,
 			idempotencyrecord.Table:             idempotencyrecord.ValidColumn,
 			identityadoptiondecision.Table:      identityadoptiondecision.ValidColumn,
-			paymentauditlog.Table:               paymentauditlog.ValidColumn,
-			paymentorder.Table:                  paymentorder.ValidColumn,
-			paymentproviderinstance.Table:       paymentproviderinstance.ValidColumn,
 			pendingauthsession.Table:            pendingauthsession.ValidColumn,
-			promocode.Table:                     promocode.ValidColumn,
-			promocodeusage.Table:                promocodeusage.ValidColumn,
 			proxy.Table:                         proxy.ValidColumn,
-			redeemcode.Table:                    redeemcode.ValidColumn,
 			securitysecret.Table:                securitysecret.ValidColumn,
 			setting.Table:                       setting.ValidColumn,
-			subscriptionplan.Table:              subscriptionplan.ValidColumn,
 			tlsfingerprintprofile.Table:         tlsfingerprintprofile.ValidColumn,
 			usagecleanuptask.Table:              usagecleanuptask.ValidColumn,
 			usagelog.Table:                      usagelog.ValidColumn,
@@ -148,8 +132,6 @@ func checkColumn(t, c string) error {
 			userallowedgroup.Table:              userallowedgroup.ValidColumn,
 			userattributedefinition.Table:       userattributedefinition.ValidColumn,
 			userattributevalue.Table:            userattributevalue.ValidColumn,
-			userplatformquota.Table:             userplatformquota.ValidColumn,
-			usersubscription.Table:              usersubscription.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

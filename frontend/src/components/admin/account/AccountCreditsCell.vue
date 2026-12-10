@@ -13,6 +13,12 @@
           class="rounded bg-gray-100 px-1 py-0.5 text-[10px] text-gray-600 dark:bg-dark-600 dark:text-gray-300"
         >{{ credits.package_name }}</span>
       </div>
+      <!-- 与 Magpie 同口径：补一行「已用 / 总量 · 已用百分比」，
+           Trae 取上游 limit/used，WorkBuddy 无总量数据时不显示。 -->
+      <div v-if="usageInfo && usageInfo.limit > 0" class="text-[10px] text-gray-400">
+        {{ t('admin.accounts.creditsUsed') }} {{ formatValue(usageInfo.used) }} /
+        {{ formatValue(usageInfo.limit) }} · {{ usedPercent }}%
+      </div>
 <!-- 趋势图：有数据时画柱状，无数据时画等高灰色条，
            保证每个账号视觉高度一致、不出现空行。 -->
       <div
@@ -92,6 +98,14 @@ const trendTitle = computed(() =>
 
 
 const traeUnlimited = ref(false)
+// usageInfo 记录上游额度窗口的 limit/used，用于按 Magpie 口径显示已用占比。
+const usageInfo = ref<{ limit: number; used: number } | null>(null)
+
+const usedPercent = computed(() => {
+  const info = usageInfo.value
+  if (!info || !info.limit || info.limit <= 0) return '0.0'
+  return ((info.used / info.limit) * 100).toFixed(1)
+})
 
 function formatValue(v: number | undefined): string {
   if (v == null) return '—'
@@ -101,6 +115,9 @@ function formatValue(v: number | undefined): string {
 async function load() {
   loading.value = true
   error.value = ''
+  // WorkBuddy 的简版积分接口不返回窗口总量，先清掉 Trae 的窗口数据，
+  // 避免切换平台后残留上一账号的「已用 / 总量」。
+  usageInfo.value = null
   // Trae：额度来自上游（国内站积分 / 国际站美元）。
   // 折算成积分这一步必须由后端完成（TraeCreditsAsPoints，1 美元 = 100 积分），
   // 前端拿到的 limit/used/available 已经是积分。
@@ -118,6 +135,9 @@ async function load() {
         package_name: c.plan || '',
         credits_info_available: true
       } as unknown as WorkBuddyCredits
+      usageInfo.value = c.unlimited === true
+        ? null
+        : { limit: Number(c.limit) || 0, used: Number(c.used) || 0 }
       trend.value = []
       return
     } catch (e: any) {

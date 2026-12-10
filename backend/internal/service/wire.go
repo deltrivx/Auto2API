@@ -818,6 +818,7 @@ func ProvideChannelMonitorService(
 func ProvideChannelMonitorRunner(
 	svc *ChannelMonitorService,
 	settingService *SettingService,
+	accounts AccountRepository,
 ) *ChannelMonitorRunner {
 	r := NewChannelMonitorRunner(svc, settingService)
 	if svc != nil {
@@ -825,6 +826,9 @@ func ProvideChannelMonitorRunner(
 		// was constructed without settings (tests / alternate providers).
 		svc.SetRuntimeReader(settingService)
 		svc.SetScheduler(r)
+		// 配额数据源走账号侧上游额度读取（WorkBuddy 积分包 / Trae usage_summary），
+		// 不引入任何本地计费口径。
+		svc.SetQuotaFetcher(NewOAuthMonitorQuotaFetcher(accounts))
 	}
 	r.Start()
 	return r

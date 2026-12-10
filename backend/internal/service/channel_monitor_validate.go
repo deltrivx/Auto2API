@@ -14,15 +14,19 @@ import (
 //
 //nolint:gochecknoglobals // 静态查表，初始化后不变。
 var monitorProviders = map[string]struct{}{
-	MonitorProviderOpenAI:      {},
-	MonitorProviderAnthropic:   {},
-	MonitorProviderGemini:      {},
-	MonitorProviderGrok:        {},
-	MonitorProviderAntigravity: {},
-	MonitorProviderKimi:        {},
-	MonitorProviderZhipu:       {},
-	MonitorProviderDeepseek:    {},
-	MonitorProviderMiniMax:     {},
+	MonitorProviderOpenAI:        {},
+	MonitorProviderAnthropic:     {},
+	MonitorProviderGemini:        {},
+	MonitorProviderGrok:          {},
+	MonitorProviderAntigravity:   {},
+	MonitorProviderKimi:          {},
+	MonitorProviderZhipu:         {},
+	MonitorProviderDeepseek:      {},
+	MonitorProviderMiniMax:       {},
+	MonitorProviderWorkBuddyCN:   {},
+	MonitorProviderWorkBuddyIntl: {},
+	MonitorProviderTraeCN:        {},
+	MonitorProviderTraeIntl:      {},
 }
 
 // probeCapableProviders 支持探活（probe / quota_probe）的 provider。
@@ -217,7 +221,7 @@ func monitorAccountQuotaCapability(account *Account) error {
 		return ErrChannelMonitorAccountNotSupportable
 	}
 	switch account.Platform {
-	case PlatformWorkBuddyCN, PlatformWorkBuddyIntl:
+	case PlatformWorkBuddyCN, PlatformWorkBuddyIntl, PlatformTraeCN, PlatformTraeIntl:
 		if account.Type == AccountTypeOAuth {
 			return nil
 		}

@@ -515,7 +515,11 @@ export default {
       zhipu: 'Zhipu GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
-      opencode_go: 'OpenCode'
+      opencode_go: 'OpenCode',
+      workbuddy_cn: 'WorkBuddy CN',
+      workbuddy_intl: 'WorkBuddy Intl',
+      trae_cn: 'Trae CN',
+      trae_intl: 'Trae Intl'
     },
     // Check modes (how a monitor performs its checks)
     checkMode: {

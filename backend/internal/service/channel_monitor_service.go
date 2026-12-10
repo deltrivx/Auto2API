@@ -81,6 +81,7 @@ type ChannelMonitorService struct {
 	// quotaFetcher 由 wire 通过 SetQuotaFetcher 注入（accountUsage/CN 服务在本服务
 	// 之后构造，构造参数注入会破坏既有依赖顺序）。nil 时 fail-closed：
 	// 配额模式的检测产出「未配置」错误快照，Create/Update 关联账号直接报错。
+	quotaFetcher ChannelMonitorQuotaFetcher
 }
 
 const maxChannelMonitorNameRunes = 100
@@ -412,8 +413,12 @@ func (s *ChannelMonitorService) validateLinkedAccount(ctx context.Context, provi
 	if accountID == nil || *accountID <= 0 {
 		return nil
 	}
-	// 配额抓取依赖已移除的平台额度端点，账户校验直接判定为不可用。
-	return ErrChannelMonitorAccountRequired
+	// 配额数据源未装配时 fail-closed：宁可拒绝创建，也不要建出一个永远报
+	// 「fetcher 未配置」的坏监控。
+	if s.quotaFetcher == nil {
+		return ErrChannelMonitorAccountRequired
+	}
+	return s.quotaFetcher.ValidateQuotaAccount(ctx, *accountID, provider)
 }
 
 // Update 更新监控。APIKey 字段：nil 或空字符串 = 不修改；非空 = 加密后覆盖。
@@ -608,10 +613,13 @@ func (s *ChannelMonitorService) runQuotaOnlyCheck(ctx context.Context, m *Channe
 // fetchQuotaSnapshot 抓取关联账号配额。未关联账号 / fetcher 未注入时返回
 // 显式错误快照（不返回 error，保证检测周期与历史时间线连续）。
 func (s *ChannelMonitorService) fetchQuotaSnapshot(ctx context.Context, m *ChannelMonitor) *domain.MonitorQuotaSnapshot {
-	if m.AccountID == nil {
+	if m == nil || m.AccountID == nil || *m.AccountID <= 0 {
 		return quotaErrorSnapshot("usage", "linked account not found", time.Now())
 	}
-	return quotaErrorSnapshot("usage", "quota fetcher is not configured", time.Now())
+	if s.quotaFetcher == nil {
+		return quotaErrorSnapshot("usage", "quota fetcher is not configured", time.Now())
+	}
+	return s.quotaFetcher.FetchMonitorQuota(ctx, *m.AccountID, m.Provider)
 }
 
 // attachQuotaSnapshot quota_probe：把配额快照挂到主模型行（results[0]）。
@@ -711,6 +719,10 @@ func (s *ChannelMonitorService) SetScheduler(sched MonitorScheduler) {
 }
 
 // SetQuotaFetcher 由 wire 注入配额抓取器（账号侧用量服务聚合）。
+func (s *ChannelMonitorService) SetQuotaFetcher(fetcher ChannelMonitorQuotaFetcher) {
+	s.quotaFetcher = fetcher
+}
+
 
 // ListEnabledMonitors 返回所有 enabled=true 的监控（解密后），供 runner 启动时建立任务表。
 func (s *ChannelMonitorService) ListEnabledMonitors(ctx context.Context) ([]*ChannelMonitor, error) {

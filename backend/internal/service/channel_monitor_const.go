@@ -76,6 +76,13 @@ const (
 	MonitorProviderZhipu       = "zhipu"
 	MonitorProviderDeepseek    = "deepseek"
 	MonitorProviderMiniMax     = "minimax"
+	// OAuth 直连平台：没有 API key，也没有独立探活 adapter，监控形态固定为
+	// 配额（读关联账号的上游额度），因此只进 monitorProviders，不进
+	// probeCapableProviders。
+	MonitorProviderWorkBuddyCN   = "workbuddy_cn"
+	MonitorProviderWorkBuddyIntl = "workbuddy_intl"
+	MonitorProviderTraeCN        = "trae_cn"
+	MonitorProviderTraeIntl      = "trae_intl"
 
 	// MonitorCheckMode 检测模式（channel_monitors.check_mode）。
 	//   probe       - LLM 探活（默认，原有行为）
@@ -158,7 +165,7 @@ var (
 		"CHANNEL_MONITOR_NOT_FOUND", "channel monitor not found",
 	)
 	ErrChannelMonitorInvalidProvider = infraerrors.BadRequest(
-		"CHANNEL_MONITOR_INVALID_PROVIDER", "provider must be one of openai/anthropic/gemini/grok/antigravity/kimi/zhipu/deepseek/minimax",
+		"CHANNEL_MONITOR_INVALID_PROVIDER", "provider must be one of openai/anthropic/gemini/grok/antigravity/kimi/zhipu/deepseek/minimax/workbuddy_cn/workbuddy_intl/trae_cn/trae_intl",
 	)
 	ErrChannelMonitorInvalidCheckMode = infraerrors.BadRequest(
 		"CHANNEL_MONITOR_INVALID_CHECK_MODE", "check_mode must be one of probe/quota/quota_probe; antigravity only supports quota",

@@ -215,6 +215,17 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		}
 	}
 
+	// 渠道表没有覆盖到的分组：Auto2API 只做网关，渠道由 OAuth 账号直连上游，
+	// 管理员不会手工建渠道，渠道表长期为空会让整个广场空着。这类分组直接用
+	// 组内可调度账号的 model_mapping 回填模型。
+	for _, gid := range order {
+		pg := byGroup[gid]
+		if len(pg.Models) > 0 {
+			continue
+		}
+		s.fillModelsFromAccounts(ctx, pg)
+	}
+
 	officialMemo := make(map[string]*PlazaOfficialPricing)
 	out := make([]PlazaGroup, 0, len(order))
 	for _, gid := range order {
@@ -276,6 +287,49 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		return out[i].Name < out[j].Name
 	})
 	return out, nil
+}
+
+// fillModelsFromAccounts 用组内可调度账号的 model_mapping 键回填模型列表。
+//
+// 没有渠道时广场没有模型来源，但账号自带上游给的可用模型映射（Trae/WorkBuddy
+// 的 model_mapping 就是账号当前能调用的模型）。平台取分组平台；复合分组无法
+// 从分组平台判断模型归属，跳过（复合分组只能靠渠道声明）。
+func (s *ModelPlazaService) fillModelsFromAccounts(ctx context.Context, pg *PlazaGroup) {
+	if pg == nil || pg.Platform == PlatformComposite {
+		return
+	}
+	accounts, err := s.accountRepo.ListAllWithFilters(ctx, "", "", "", "", pg.ID, "")
+	if err != nil || len(accounts) == 0 {
+		return
+	}
+	seen := make(map[string]struct{}, 128)
+	names := make([]string, 0, 128)
+	for i := range accounts {
+		acc := &accounts[i]
+		// 与 groupUsableModels 同一口径：只认真正参与调度的账号。
+		if acc.Status != StatusActive || !acc.Schedulable {
+			continue
+		}
+		mapping, ok := acc.Credentials["model_mapping"].(map[string]any)
+		if !ok {
+			continue
+		}
+		for name := range mapping {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			key := strings.ToLower(name)
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		pg.Models = append(pg.Models, PlazaModel{Name: name, Platform: pg.Platform})
+	}
 }
 
 // fillDisplayPricing 把模型的展示定价换成实收口径：

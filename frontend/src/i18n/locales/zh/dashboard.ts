@@ -520,7 +520,11 @@ export default {
       zhipu: '智谱 GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
-      opencode_go: 'OpenCode'
+      opencode_go: 'OpenCode',
+      workbuddy_cn: 'WorkBuddy 国内版',
+      workbuddy_intl: 'WorkBuddy 国际版',
+      trae_cn: 'Trae 国内版',
+      trae_intl: 'Trae 国际版'
     },
     // 检查模式（监控条目的工作方式）
     checkMode: {

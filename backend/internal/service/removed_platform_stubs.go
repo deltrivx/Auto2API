@@ -372,13 +372,37 @@ func grokStreamIdleFailoverError(_ ...any) error { return errGrokRemoved }
 func (s *OpenAIGatewayService) tempUnscheduleGrok(_ ...any) {}
 
 // deriveQuotaCheckResult 从配额快照推导检测结果。
+//
+// 配额模式没有探活请求，状态只能由快照决定：抓取成功 = operational；
+// 上游鉴权失败 = failed（账号侧问题，不是监控链路故障）；其余 = error。
 func deriveQuotaCheckResult(snapshot *domain.MonitorQuotaSnapshot, model string, now time.Time) *CheckResult {
-	return &CheckResult{Model: model}
+	res := &CheckResult{Model: model, CheckedAt: now}
+	if snapshot == nil {
+		res.Status = MonitorStatusError
+		res.Message = "quota snapshot unavailable"
+		return res
+	}
+	switch {
+	case snapshot.Success:
+		res.Status = MonitorStatusOperational
+	case snapshot.CredentialInvalid:
+		res.Status = MonitorStatusFailed
+		res.Message = truncateMessage(snapshot.Error)
+	default:
+		res.Status = MonitorStatusError
+		res.Message = truncateMessage(snapshot.Error)
+	}
+	return res
 }
 
 // quotaErrorSnapshot 构造带错误的配额快照。
 func quotaErrorSnapshot(kind, message string, now time.Time) *domain.MonitorQuotaSnapshot {
-	return &domain.MonitorQuotaSnapshot{}
+	return &domain.MonitorQuotaSnapshot{
+		Source:    kind,
+		Success:   false,
+		Error:     message,
+		FetchedAt: now,
+	}
 }
 
 // upstreamRoutingModel 返回上游路由模型；平台已移除后原样返回请求模型。

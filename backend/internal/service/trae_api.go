@@ -393,11 +393,21 @@ func fetchTraeCredits(ctx context.Context, site *traeSite, token traeToken) (*Tr
 	return out, nil
 }
 
-// traeSumCredits 汇总国内站的积分包。
+// traeSumCredits 汇总国内站的积分额度。
+//
+// 优先读顶层 usage_summary：total_amount 是整包额度总量、consumed_amount 是已用量，
+// 与 Magpie 快照的 used/total 口径一致。实测 user_entitlement_pack_list 只列当期
+// 部分套餐，逐包累加会算出明显偏低的使用率（真实已用 96%+，累加后不到 50%），
+// 因此只有 usage_summary 缺失时才回退到逐包累加。
 func traeSumCredits(raw []byte) (float64, float64, bool) {
 	var root any
 	if err := json.Unmarshal(raw, &root); err != nil {
 		return 0, 0, false
+	}
+	if obj, ok := root.(map[string]any); ok {
+		if limit, used, ok := traeUsageSummaryCredits(obj); ok {
+			return limit, used, false
+		}
 	}
 	limit, used, unlimited := 0.0, 0.0, false
 	var walk func(node any)
@@ -427,6 +437,49 @@ func traeSumCredits(raw []byte) (float64, float64, bool) {
 	}
 	walk(root)
 	return limit, used, unlimited
+}
+
+// traeUsageSummaryCredits 从顶层 usage_summary 取整包额度与已用量。
+//
+// usage_summary: {total_amount: 2800, consumed_amount: 2700.21, consumption_ratio: 0.96}
+// total_amount 缺失时用 balance_summary 的剩余额度 + consumed_amount 兜底，
+// 保证老版本响应也能算出真实的 total/used。
+func traeUsageSummaryCredits(root map[string]any) (float64, float64, bool) {
+	summary, ok := root["usage_summary"].(map[string]any)
+	if !ok {
+		return 0, 0, false
+	}
+	consumed := traeNumberValue(summary, "consumed_amount")
+	total := traeNumberValue(summary, "total_amount")
+	if total < 0 {
+		// 负数代表不限量，交给调用方按无限处理。
+		return 0, 0, false
+	}
+	if total <= 0 {
+		total = traeBalanceSummaryTotal(root) + consumed
+	}
+	if total <= 0 && consumed <= 0 {
+		return 0, 0, false
+	}
+	return total, consumed, true
+}
+
+// traeBalanceSummaryTotal 汇总 balance_summary 里的剩余额度（各 source 相加）。
+func traeBalanceSummaryTotal(root map[string]any) float64 {
+	total := 0.0
+	list, ok := root["balance_summary"].([]any)
+	if !ok {
+		return traeNumberValue(root, "total_balance")
+	}
+	for _, item := range list {
+		if entry, ok := item.(map[string]any); ok {
+			total += traeNumberValue(entry, "total_balance")
+		}
+	}
+	if total == 0 {
+		return traeNumberValue(root, "total_balance")
+	}
+	return total
 }
 
 // traeSumDollars 汇总国际站的美元包。

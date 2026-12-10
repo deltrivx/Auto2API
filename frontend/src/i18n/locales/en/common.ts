@@ -1,6 +1,8 @@
 export default {
   common: {
     loading: 'Loading...',
+    oneMonth: '1 Month',
+    oneYear: '1 Year',
     submitting: 'Submitting...',
     justNow: 'just now',
     peakRateTooltip: 'Peak rate: {window}',

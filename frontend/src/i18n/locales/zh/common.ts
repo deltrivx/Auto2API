@@ -1,6 +1,8 @@
 export default {
   common: {
     loading: '加载中...',
+    oneMonth: '1 个月',
+    oneYear: '1 年',
     submitting: '提交中...',
     justNow: '刚刚',
     peakRateTooltip: '高峰倍率：{window}',

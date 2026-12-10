@@ -40,20 +40,19 @@ func inflightNoop() {}
 // 成功时把预留句柄挂到 c.Request 的 context 上：之后通过 submit*UsageRecordTask 提交的
 // 计费任务会接管一个引用，直到余额缓存实际扣减后才释放。返回的 done 必须 defer 调用
 // （停止续期并归还 handler 引用；没有提交计费任务时即刻释放）。
-// 开关关闭、订阅模式、Redis 故障时返回 no-op（fail-open）；无法定价时默认 fail-open，
+// 开关关闭、Redis 故障时返回 no-op（fail-open）；无法定价时默认 fail-open，
 // 配置 fail_closed_on_unpriced=true 时返回 ErrInsufficientBalance。
 func reserveInflightBalance(
 	c *gin.Context,
 	billing *service.BillingCacheService,
 	estimator inflightReservationEstimator,
 	apiKey *service.APIKey,
-	subscription *service.UserSubscription,
 	req service.InflightEstimateRequest,
 ) (func(), error) {
 	if c == nil || c.Request == nil {
 		return inflightNoop, nil
 	}
-	ctx, done, err := reserveInflightBalanceCtx(c.Request.Context(), billing, estimator, apiKey, subscription, req)
+	ctx, done, err := reserveInflightBalanceCtx(c.Request.Context(), billing, estimator, apiKey, req)
 	if err != nil {
 		return inflightNoop, err
 	}
@@ -68,13 +67,9 @@ func reserveInflightBalanceCtx(
 	billing *service.BillingCacheService,
 	estimator inflightReservationEstimator,
 	apiKey *service.APIKey,
-	subscription *service.UserSubscription,
 	req service.InflightEstimateRequest,
 ) (context.Context, func(), error) {
 	if billing == nil || estimator == nil || apiKey == nil || apiKey.User == nil || !billing.InflightReservationEnabled() {
-		return ctx, inflightNoop, nil
-	}
-	if apiKey.Group != nil && apiKey.Group.IsSubscriptionType() && subscription != nil {
 		return ctx, inflightNoop, nil
 	}
 	estimate, priced := estimator.EstimateInflightReservation(ctx, apiKey, req)
@@ -84,7 +79,7 @@ func reserveInflightBalanceCtx(
 	if estimate <= 0 {
 		return ctx, inflightNoop, nil
 	}
-	res, err := billing.ReserveInflight(ctx, apiKey.User, apiKey.Group, subscription, estimate)
+	res, err := billing.ReserveInflight(ctx, apiKey.User, apiKey.Group, estimate)
 	if err != nil {
 		return ctx, inflightNoop, err
 	}

@@ -677,6 +677,18 @@ func ProvideAPIKeyService(
 	return svc
 }
 
+// ProvideBalanceNotifyService 构造余额/额度阈值通知服务，并注入通知邮件服务。
+func ProvideBalanceNotifyService(
+	emailService *EmailService,
+	settingRepo SettingRepository,
+	accountRepo AccountRepository,
+	notificationEmailService *NotificationEmailService,
+) *BalanceNotifyService {
+	svc := NewBalanceNotifyService(emailService, settingRepo, accountRepo)
+	svc.SetNotificationEmailService(notificationEmailService)
+	return svc
+}
+
 // ProviderSet is the Wire provider set for all services
 var ProviderSet = wire.NewSet(
 	// Core services
@@ -695,6 +707,7 @@ var ProviderSet = wire.NewSet(
 	NewDashboardService,
 	ProvidePricingService,
 	NewBillingService,
+	ProvideBalanceNotifyService,
 	ProvideBillingCacheService,
 	NewAnnouncementService,
 	NewChannelCatalogSyncService,

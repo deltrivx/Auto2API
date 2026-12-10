@@ -21,9 +21,6 @@ type scopedUsageResponseRepo struct {
 	records []service.UsageLog
 }
 
-func (r *scopedUsageResponseRepo) ListWithFilters(context.Context, pagination.PaginationParams, usagestats.UsageLogFilters) ([]service.UsageLog, *pagination.PaginationResult, error) {
-	return r.records, &pagination.PaginationResult{Total: int64(len(r.records))}, nil
-}
 func TestScopedAdminUsageListDoesNotGrantNestedResourceRead(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	privateUser := &service.User{ID: 7, Email: "private-email@example.invalid", Balance: 97531, Notes: "private-user-notes"}
@@ -76,17 +73,4 @@ func TestScopedAdminUsageListDoesNotGrantNestedResourceRead(t *testing.T) {
 			require.Equal(t, "private-api-key-secret", repo.records[0].APIKey.Key, "输出投影不得修改服务返回对象")
 		})
 	}
-}
-func TestScopedAdminUsageListEmptyRemainsArray(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	h := NewUsageHandler(service.NewUsageService(&scopedUsageResponseRepo{}, nil, nil, nil), nil, nil, nil)
-	r := gin.New()
-	r.Use(func(c *gin.Context) {
-		c.Request = c.Request.WithContext(adminaccess.WithPrincipal(c.Request.Context(), &adminaccess.Principal{}))
-	})
-	r.GET("/usage", h.List)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest("GET", "/usage", nil))
-	require.Equal(t, 200, w.Code)
-	require.Contains(t, w.Body.String(), `"items":[]`)
 }

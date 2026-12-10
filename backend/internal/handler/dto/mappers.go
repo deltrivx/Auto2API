@@ -50,7 +50,6 @@ func UserFromService(u *service.User) *User {
 }
 
 // UserFromServiceAdmin converts a service User to DTO for admin users.
-// It includes notes - user-facing endpoints must not use this.
 func UserFromServiceAdmin(u *service.User) *AdminUser {
 	if u == nil {
 		return nil
@@ -605,8 +604,6 @@ func ProxyAccountSummaryFromService(a *service.ProxyAccountSummary) *ProxyAccoun
 	}
 }
 
-// RedeemCodeFromServiceAdmin converts a service RedeemCode to DTO for admin users.
-// It includes notes - user-facing endpoints must not use this.
 // AccountSummaryFromService returns a minimal AccountSummary for usage log display.
 // Only includes ID and Name - no sensitive fields like Credentials, Proxy, etc.
 func AccountSummaryFromService(a *service.Account) *AccountSummary {
@@ -803,5 +800,3 @@ func SettingFromService(s *service.Setting) *Setting {
 	}
 }
 
-// UserSubscriptionFromServiceAdmin converts a service UserSubscription to DTO for admin users.
-// It includes assignment metadata and notes.

@@ -49,23 +49,6 @@ func (r *upsertCapturingQuotaRepo) UpsertForUser(_ context.Context, userID int64
 	r.upsertCalls = append(r.upsertCalls, upsertCall{userID: userID, records: cloned})
 	return r.upsertErr
 }
-func (r *upsertCapturingQuotaRepo) ResetExpiredWindow(_ context.Context, userID int64, platform string, window string, newStart time.Time) error {
-	r.resetCalls = append(r.resetCalls, resetCall{userID, platform, window, newStart})
-	return r.resetErr
-}
-
-// billingCacheStub 实现 service.BillingCache 中本测试关心的 Delete 方法；其他方法 panic。
-type billingCacheStub struct {
-	service.BillingCache
-	deleteCalls []deleteCall
-	deleteErr   error
-}
-
-type deleteCall struct {
-	userID   int64
-	platform string
-}
-
 func (b *billingCacheStub) DeleteUserPlatformQuotaCache(_ context.Context, userID int64, platform string) error {
 	b.deleteCalls = append(b.deleteCalls, deleteCall{userID, platform})
 	return b.deleteErr
@@ -77,18 +60,6 @@ func buildTestHandler(repo service.UserPlatformQuotaRepository, cache service.Bi
 		billingCache:          cache,
 		adminService:          newStubAdminService(),
 	}
-}
-
-func putReq(t *testing.T, body string) (*gin.Context, *httptest.ResponseRecorder) {
-	t.Helper()
-	gin.SetMode(gin.TestMode)
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	req, _ := http.NewRequest(http.MethodPut, "/", bytes.NewBufferString(body))
-	req.Header.Set("Content-Type", "application/json")
-	c.Request = req
-	c.Params = []gin.Param{{Key: "id", Value: "42"}}
-	return c, w
 }
 
 func TestUpdateUserPlatformQuotas_Success(t *testing.T) {
@@ -230,18 +201,6 @@ func TestUpdateUserPlatformQuotas_ReturnsLatestState(t *testing.T) {
 }
 
 // ───────── T4: Reset 测试 ─────────
-
-func postReq(t *testing.T, body string) (*gin.Context, *httptest.ResponseRecorder) {
-	t.Helper()
-	gin.SetMode(gin.TestMode)
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	req, _ := http.NewRequest(http.MethodPost, "/", bytes.NewBufferString(body))
-	req.Header.Set("Content-Type", "application/json")
-	c.Request = req
-	c.Params = []gin.Param{{Key: "id", Value: "42"}}
-	return c, w
-}
 
 func TestResetUserPlatformQuotaWindow_Success(t *testing.T) {
 	repo := &upsertCapturingQuotaRepo{}

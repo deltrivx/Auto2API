@@ -50,7 +50,7 @@ type TranslateWithExistsFn = TranslateFn & { te?: (key: string) => boolean }
 
 /**
  * Translate a value via i18n if a matching key exists, otherwise return the original.
- * Example: "certSerial" → t('admin.settings.field_certSerial') → "证书序列号".
+ * Example: raw field name such as "certSerial" is mapped to its localized label.
  */
 function tryTranslate(t: TranslateFn, key: string, fallback: string): string {
   const translated = t(key)

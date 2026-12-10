@@ -6,57 +6,8 @@ import (
 	"time"
 
 	"github.com/DeltrivX/Auto2API/internal/pkg/timezone"
-	"github.com/DeltrivX/Auto2API/internal/service"
 )
 
-// LazyZeroQuotaForResponse 按 D14 规则把过期档位归零（不写 DB）。
-// includeWindowStart=true 时输出 *_window_start 字段（admin 视角调试用）
-func LazyZeroQuotaForResponse(r service.UserPlatformQuotaRecord, now time.Time, includeWindowStart bool) map[string]any {
-	daily := buildWindowSlice(r.DailyUsageCredits, r.DailyLimitCredits, r.DailyWindowStart, NeedsDailyReset(r.DailyWindowStart, now), nextDailyResetTime(now), includeWindowStart)
-	weekly := buildWindowSlice(r.WeeklyUsageCredits, r.WeeklyLimitCredits, r.WeeklyWindowStart, NeedsWeeklyReset(r.WeeklyWindowStart, now), nextWeeklyResetTime(now), includeWindowStart)
-	monthly := buildWindowSlice(r.MonthlyUsageCredits, r.MonthlyLimitCredits, r.MonthlyWindowStart, NeedsMonthlyReset(r.MonthlyWindowStart, now), NextMonthlyResetTimeFrom(r.MonthlyWindowStart, now), includeWindowStart)
-	out := map[string]any{
-		"platform":                 r.Platform,
-		"daily_usage_credits":      daily.usage,
-		"daily_limit_credits":      daily.limit,
-		"daily_window_resets_at":   daily.resetsAt,
-		"weekly_usage_credits":     weekly.usage,
-		"weekly_limit_credits":     weekly.limit,
-		"weekly_window_resets_at":  weekly.resetsAt,
-		"monthly_usage_credits":    monthly.usage,
-		"monthly_limit_credits":    monthly.limit,
-		"monthly_window_resets_at": monthly.resetsAt,
-	}
-	if includeWindowStart {
-		out["daily_window_start"] = daily.windowStart
-		out["weekly_window_start"] = weekly.windowStart
-		out["monthly_window_start"] = monthly.windowStart
-	}
-	return out
-}
-
-type windowSlice struct {
-	usage       float64
-	limit       *float64
-	resetsAt    *string
-	windowStart *string
-}
-
-func buildWindowSlice(usage float64, limit *float64, start *time.Time, expired bool, nextReset time.Time, includeStart bool) windowSlice {
-	out := windowSlice{usage: usage, limit: limit}
-	if expired {
-		out.usage = 0
-		out.resetsAt = nil
-	} else if start != nil {
-		s := nextReset.Format(time.RFC3339)
-		out.resetsAt = &s
-	}
-	if includeStart && start != nil {
-		s := start.Format(time.RFC3339)
-		out.windowStart = &s
-	}
-	return out
-}
 
 // NeedsDailyReset 判断日窗口是否已过期：start 早于「全局时区当天 0 点」即过期。
 // 时区跟随 timezone.Location()（全局服务器时区），与 billing / repo 写入的 window_start 同口径。

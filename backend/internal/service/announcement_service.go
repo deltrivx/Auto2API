@@ -26,7 +26,6 @@ func NewAnnouncementService(
 		announcementRepo: announcementRepo,
 		readRepo:         readRepo,
 		userRepo:         userRepo,
-		userSubRepo:      userSubRepo,
 	}
 }
 

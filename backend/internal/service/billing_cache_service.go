@@ -12,7 +12,6 @@ import (
 	"github.com/DeltrivX/Auto2API/internal/config"
 	infraerrors "github.com/DeltrivX/Auto2API/internal/pkg/errors"
 	"github.com/DeltrivX/Auto2API/internal/pkg/logger"
-	"github.com/DeltrivX/Auto2API/internal/pkg/timezone"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -208,10 +207,6 @@ func cacheWriteKindName(kind cacheWriteKind) string {
 	switch kind {
 	case cacheWriteSetBalance:
 		return "set_balance"
-	case cacheWriteSetSubscription:
-		return "set_subscription"
-	case cacheWriteUpdateSubscriptionUsage:
-		return "update_subscription_usage"
 	case cacheWriteDeductBalance:
 		return "deduct_balance"
 	case cacheWriteUpdateRateLimitUsage:

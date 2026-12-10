@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	dbent "github.com/DeltrivX/Auto2API/ent"
 	"github.com/DeltrivX/Auto2API/internal/config"
@@ -1195,22 +1194,17 @@ func (s *adminServiceImpl) deleteGroup(ctx context.Context, id int64, requireEmp
 		}
 	}
 
-	var affectedUserIDs []int64
 	var err error
 	if requireEmpty {
-		affectedUserIDs, err = s.emptyGroupDeleteRepo.DeleteCascadeIfEmpty(ctx, id)
+		_, err = s.emptyGroupDeleteRepo.DeleteCascadeIfEmpty(ctx, id)
 	} else {
-		affectedUserIDs, err = s.groupRepo.DeleteCascade(ctx, id)
+		_, err = s.groupRepo.DeleteCascade(ctx, id)
 	}
 	if err != nil {
 		return err
 	}
 	// 注意：user_group_rate_multipliers 表通过外键 ON DELETE CASCADE 自动清理
 
-	// 事务成功后，异步失效受影响用户的订阅缓存
-	if len(affectedUserIDs) > 0 && s.billingCacheService != nil {
-		groupID := id
-	}
 	if s.authCacheInvalidator != nil {
 		for _, key := range groupKeys {
 			s.authCacheInvalidator.InvalidateAuthCacheByKey(ctx, key)

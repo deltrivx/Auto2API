@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	dbent "github.com/DeltrivX/Auto2API/ent"
 	infraerrors "github.com/DeltrivX/Auto2API/internal/pkg/errors"
 )
 
@@ -184,10 +183,6 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 	if strings.TrimSpace(password) == "" {
 		return nil, nil, infraerrors.BadRequest("PASSWORD_REQUIRED", "password is required")
 	}
-	if _, err := s.validateOAuthRegistrationInvitation(ctx, invitationCode); err != nil {
-		return nil, nil, err
-	}
-
 	// 与本地注册同口径：同一收件箱的别名变体不能各自建号（该路径也发放注册赠额）。
 	existsEmail, err := s.existsByEmailOrAlias(ctx, email)
 	if err != nil {
@@ -256,10 +251,6 @@ func (s *AuthService) FinalizeOAuthEmailAccount(
 
 	signupSource = normalizeOAuthSignupSource(signupSource)
 	s.updateOAuthSignupSource(ctx, user.ID, signupSource)
-	grantPlan := s.resolveSignupGrantPlan(ctx, signupSource)
-	s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
-	// snapshot user × platform quota（fail-open）
-	_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
 	s.bindOAuthAffiliate(ctx, user.ID, affiliateCode)
 	return nil
 }
@@ -282,11 +273,8 @@ func (s *AuthService) RollbackOAuthEmailAccountCreation(ctx context.Context, use
 
 
 func (s *AuthService) updateOAuthSignupSource(ctx context.Context, userID int64, signupSource string) {
-	client := s.oauthEmailFlowClient(ctx)
-	if client == nil || userID <= 0 || strings.TrimSpace(signupSource) == "" {
-		return
-	}
-	_ = client.User.UpdateOneID(userID).SetSignupSource(signupSource).Exec(ctx)
+	_ = userID
+	_ = signupSource
 }
 
 func oauthEmailFlowStringValue(value *string) string {

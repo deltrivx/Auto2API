@@ -31,17 +31,23 @@ var monitorProviders = map[string]struct{}{
 
 // probeCapableProviders 支持探活（probe / quota_probe）的 provider。
 // antigravity 上游无 Chat/Responses 可打（仅 IDE 代理形态），只允许配额模式。
+// WorkBuddy / Trae 走 OpenAI 兼容的 /v1/chat/completions 探活：探活目标是网关
+// 或上游 OpenAI 兼容入口，与账号配额解耦，避免"一个监控绑一个账号"。
 //
 //nolint:gochecknoglobals // 静态查表，初始化后不变。
 var probeCapableProviders = map[string]struct{}{
-	MonitorProviderOpenAI:    {},
-	MonitorProviderAnthropic: {},
-	MonitorProviderGemini:    {},
-	MonitorProviderGrok:      {},
-	MonitorProviderKimi:      {},
-	MonitorProviderZhipu:     {},
-	MonitorProviderDeepseek:  {},
-	MonitorProviderMiniMax:   {},
+	MonitorProviderOpenAI:        {},
+	MonitorProviderAnthropic:     {},
+	MonitorProviderGemini:        {},
+	MonitorProviderGrok:          {},
+	MonitorProviderKimi:          {},
+	MonitorProviderZhipu:         {},
+	MonitorProviderDeepseek:      {},
+	MonitorProviderMiniMax:       {},
+	MonitorProviderWorkBuddyCN:   {},
+	MonitorProviderWorkBuddyIntl: {},
+	MonitorProviderTraeCN:        {},
+	MonitorProviderTraeIntl:      {},
 }
 
 // validateProvider 校验 provider 字符串。

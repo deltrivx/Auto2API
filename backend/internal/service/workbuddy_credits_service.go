@@ -38,6 +38,8 @@ type WorkBuddyCredits struct {
 	Account     string                 `json:"account"`
 	Platform    string                 `json:"platform"`
 	Total       float64                `json:"total"`
+	RemainTotal float64                `json:"remain_total"`
+	UsedTotal   float64                `json:"used_total"`
 	Groups      []WorkBuddyCreditGroup `json:"groups"`
 	PackageName string                 `json:"package_name,omitempty"`
 	IsPaidUser  bool                   `json:"is_paid_user"`
@@ -112,14 +114,25 @@ func parseWorkBuddyCredits(body []byte) (*WorkBuddyCredits, error) {
 		})
 	}
 
-	// 总量缺失时用各分组剩余之和兜底。
-	if out.Total == 0 {
-		var sum float64
-		for _, g := range out.Groups {
-			sum += g.Remain
-		}
-		out.Total = sum
+	// 汇总各分组的总量 / 剩余 / 已用。
+	// 上游 TotalCredits 经常为 0，此时 total 取分组总量之和，
+	// 与 Magpie 的 Total 口径一致（此前退化成剩余之和，导致展示值偏小）；
+	// 分组总量也为 0 时才退回剩余之和。
+	var totalSum, remainSum, usedSum float64
+	for _, g := range out.Groups {
+		totalSum += g.Total
+		remainSum += g.Remain
+		usedSum += g.Used
 	}
+	if out.Total == 0 {
+		if totalSum > 0 {
+			out.Total = totalSum
+		} else {
+			out.Total = remainSum
+		}
+	}
+	out.RemainTotal = remainSum
+	out.UsedTotal = usedSum
 	out.CreditsInfoAvailable = true
 	return out, nil
 }

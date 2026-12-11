@@ -7,6 +7,14 @@ import (
 	"time"
 )
 
+// channelMonitorV2MonitoredRequestFilter 是监控聚合的"有效请求"判定。
+//
+// 不能沿用 usageLogSuccessFilterUL（actual_cost > 0）：Trae / WorkBuddy 这类没有
+// 价格表的渠道 actual_cost 恒为 0，用金额判定会让整条渠道的请求数永远是 0，
+// 监控页面因此长期空白。这里放宽容成"有金额，或有 token 计量"，仍能排除
+// tokens=0 且 cost=0 的失败占位行，口径与 usageLogPlatformBreakdownFilterUL 一致。
+const channelMonitorV2MonitoredRequestFilter = "(ul.actual_cost > 0 OR (COALESCE(ul.input_tokens,0) + COALESCE(ul.output_tokens,0) + COALESCE(ul.cache_creation_tokens,0) + COALESCE(ul.cache_read_tokens,0)) > 0)"
+
 // Platform is derived from group/account (usage_logs has no provider column on upstream schema).
 const channelMonitorV2PlatformSQL = `lower(` + usageLogEffectivePlatformExpr + `)`
 const channelMonitorV2ModelSQL = `COALESCE(NULLIF(TRIM(ul.requested_model), ''), NULLIF(TRIM(ul.model), ''), 'unknown')`
@@ -171,15 +179,15 @@ INSERT INTO channel_monitor_v2_metrics_1m (
 )
 SELECT date_trunc('minute', ul.created_at), %s, COALESCE(ul.group_id, 0), %s,
        COUNT(DISTINCT COALESCE(NULLIF(ul.request_id, ''), 'usage:' || ul.id::text))
-         FILTER (WHERE COALESCE(ul.request_type, 0) NOT IN (4, 6) AND ` + usageLogSuccessFilterUL + `),
-       COALESCE(SUM(ul.input_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0),
-       COALESCE(SUM(ul.output_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0),
-       COALESCE(SUM(ul.cache_creation_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0),
-       COALESCE(SUM(ul.cache_read_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0),
-       COALESCE(SUM(ul.first_token_ms) FILTER (WHERE ul.first_token_ms IS NOT NULL AND ` + usageLogSuccessFilterUL + `), 0),
-       COUNT(ul.first_token_ms) FILTER (WHERE ` + usageLogSuccessFilterUL + `),
-       COALESCE(SUM(ul.duration_ms) FILTER (WHERE ul.duration_ms IS NOT NULL AND ` + usageLogSuccessFilterUL + `), 0),
-       COUNT(ul.duration_ms) FILTER (WHERE ` + usageLogSuccessFilterUL + `), NOW()
+         FILTER (WHERE COALESCE(ul.request_type, 0) NOT IN (4, 6) AND ` + channelMonitorV2MonitoredRequestFilter + `),
+       COALESCE(SUM(ul.input_tokens) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COALESCE(SUM(ul.output_tokens) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COALESCE(SUM(ul.cache_creation_tokens) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COALESCE(SUM(ul.cache_read_tokens) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COALESCE(SUM(ul.first_token_ms) FILTER (WHERE ul.first_token_ms IS NOT NULL AND ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COUNT(ul.first_token_ms) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `),
+       COALESCE(SUM(ul.duration_ms) FILTER (WHERE ul.duration_ms IS NOT NULL AND ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COUNT(ul.duration_ms) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), NOW()
 FROM usage_logs ul
 LEFT JOIN groups g ON g.id = ul.group_id
 LEFT JOIN accounts a ON a.id = ul.account_id
@@ -194,15 +202,15 @@ INSERT INTO channel_monitor_v2_user_metrics_1m (
 )
 SELECT date_trunc('minute', ul.created_at), %s, COALESCE(ul.group_id, 0), %s, ul.user_id,
        COUNT(DISTINCT COALESCE(NULLIF(ul.request_id, ''), 'usage:' || ul.id::text))
-         FILTER (WHERE COALESCE(ul.request_type, 0) NOT IN (4, 6) AND ` + usageLogSuccessFilterUL + `),
-       COALESCE(SUM(ul.input_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0),
-       COALESCE(SUM(ul.output_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0),
-       COALESCE(SUM(ul.cache_creation_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0),
-       COALESCE(SUM(ul.cache_read_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0),
-       COALESCE(SUM(ul.first_token_ms) FILTER (WHERE ul.first_token_ms IS NOT NULL AND ` + usageLogSuccessFilterUL + `), 0),
-       COUNT(ul.first_token_ms) FILTER (WHERE ` + usageLogSuccessFilterUL + `),
-       COALESCE(SUM(ul.duration_ms) FILTER (WHERE ul.duration_ms IS NOT NULL AND ` + usageLogSuccessFilterUL + `), 0),
-       COUNT(ul.duration_ms) FILTER (WHERE ` + usageLogSuccessFilterUL + `), NOW()
+         FILTER (WHERE COALESCE(ul.request_type, 0) NOT IN (4, 6) AND ` + channelMonitorV2MonitoredRequestFilter + `),
+       COALESCE(SUM(ul.input_tokens) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COALESCE(SUM(ul.output_tokens) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COALESCE(SUM(ul.cache_creation_tokens) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COALESCE(SUM(ul.cache_read_tokens) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COALESCE(SUM(ul.first_token_ms) FILTER (WHERE ul.first_token_ms IS NOT NULL AND ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COUNT(ul.first_token_ms) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `),
+       COALESCE(SUM(ul.duration_ms) FILTER (WHERE ul.duration_ms IS NOT NULL AND ` + channelMonitorV2MonitoredRequestFilter + `), 0),
+       COUNT(ul.duration_ms) FILTER (WHERE ` + channelMonitorV2MonitoredRequestFilter + `), NOW()
 FROM usage_logs ul
 LEFT JOIN groups g ON g.id = ul.group_id
 LEFT JOIN accounts a ON a.id = ul.account_id
@@ -222,7 +230,7 @@ CROSS JOIN LATERAL (VALUES (0::bigint), (ul.user_id)) audience(user_id)
 CROSS JOIN LATERAL (VALUES ('ttft'::text, ul.first_token_ms), ('duration'::text, ul.duration_ms)) latency(metric, value_ms)
 WHERE ul.created_at >= $1 AND ul.created_at < $2
   AND audience.user_id IS NOT NULL AND latency.value_ms IS NOT NULL AND latency.value_ms >= 0
-  AND ` + usageLogSuccessFilterUL + `
+  AND ` + channelMonitorV2MonitoredRequestFilter + `
 GROUP BY 1, 2, 3, 4, 5, 6, 7`
 
 func channelMonitorV2HistogramBoundSQL(column string) string {

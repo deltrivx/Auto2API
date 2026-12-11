@@ -510,7 +510,28 @@ func seedChannelMonitorV2MatrixAccumulators(filter service.ChannelMonitorV2Filte
 	accs := map[channelMonitorV2MatrixKey]*channelMonitorV2MatrixAccumulator{}
 	platforms := channelMonitorV2EnabledPlatforms(cfg)
 	if len(filter.Platforms) > 0 {
-		platforms = intersectStrings(platforms, filter.Platforms)
+		if len(platforms) > 0 {
+			platforms = intersectStrings(platforms, filter.Platforms)
+		} else {
+			platforms = filter.Platforms
+		}
+	}
+	if len(platforms) == 0 {
+		// 空平台列表 = 全部平台：没有预置清单可 seed，占位行改由已发现分组
+		// 的平台集合生成，真实流量行仍会在累加时补充进来。
+		platforms = make([]string, 0, len(groupInfo))
+		seen := map[string]struct{}{}
+		for _, info := range groupInfo {
+			if info.platform == "" {
+				continue
+			}
+			if _, ok := seen[info.platform]; ok {
+				continue
+			}
+			seen[info.platform] = struct{}{}
+			platforms = append(platforms, info.platform)
+		}
+		sort.Strings(platforms)
 	}
 	// Platform-only groupBy seeds groupID=0. When group is part of the dimension
 	// (platform_group / platform_group_model), never seed a bare platform row —
@@ -1162,15 +1183,25 @@ func channelMonitorV2WhereWithRollup(filter service.ChannelMonitorV2Filter, cfg 
 func channelMonitorV2Where(filter service.ChannelMonitorV2Filter, cfg service.ChannelMonitorV2Config, alias string) (string, []any) {
 	conditions := []string{alias + ".bucket_start >= $1", alias + ".bucket_start < $2"}
 	args := []any{filter.Start, filter.End}
+	// 空平台列表 = 全部平台（与"空 group_ids = 全部分组"同一语义）。
+	// 监控以分组为单元，平台清单不再预置；只有过滤器显式指定了平台、而它与
+	// 配置里启用的平台无交集时，才把范围收敛为空。
 	platforms := channelMonitorV2EnabledPlatforms(cfg)
+	platformScopeEmpty := false
 	if len(filter.Platforms) > 0 {
-		platforms = intersectStrings(platforms, filter.Platforms)
+		if len(platforms) > 0 {
+			platforms = intersectStrings(platforms, filter.Platforms)
+			platformScopeEmpty = len(platforms) == 0
+		} else {
+			platforms = filter.Platforms
+		}
+	}
+	if platformScopeEmpty {
+		conditions = append(conditions, "FALSE")
 	}
 	if len(platforms) > 0 {
 		args = append(args, pq.Array(platforms))
 		conditions = append(conditions, fmt.Sprintf("%s.platform = ANY($%d)", alias, len(args)))
-	} else {
-		conditions = append(conditions, "FALSE")
 	}
 	groups, groupScopeEmpty := channelMonitorV2ScopedGroupIDs(filter, cfg)
 	if groupScopeEmpty {

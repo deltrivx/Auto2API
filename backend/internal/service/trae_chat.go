@@ -1042,8 +1042,54 @@ func traeFinishReason(event map[string]any) string {
 	}
 }
 
+// traeRateLimitCode 是 Trae 上游的限流业务码。
+//
+// 上游把限流写在 HTTP 200 的 SSE 流里：{"code":4011,"message":"...rate limit..."}，
+// 既没有 error 字段也不是正文事件。只按正文过滤会把它当成「未返回内容」，
+// 从而把凭据与额度都正常的账号误判成不可用。
+const traeRateLimitCode = 4011
+
+// traeStreamBusinessError 识别 SSE 顶层业务错误帧，返回 (code, message)。
+// 非错误帧返回 (0, "")。
+func traeStreamBusinessError(event map[string]any) (int, string) {
+	if event == nil {
+		return 0, ""
+	}
+	code := 0
+	switch v := event["code"].(type) {
+	case float64:
+		code = int(v)
+	case int:
+		code = v
+	case int64:
+		code = int(v)
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			code = int(n)
+		}
+	case string:
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			code = n
+		}
+	}
+	if code == 0 || code == 200 {
+		return 0, ""
+	}
+	msg := traeStringValue(event, "message", "msg")
+	if msg == "" {
+		msg = fmt.Sprintf("上游业务错误 code=%d", code)
+	}
+	return code, msg
+}
+
 // traeEventError 取错误事件。
 func traeEventError(event map[string]any) string {
+	// 上游把限流/风控写在 HTTP 200 流的顶层 code 里（如 {"code":4011}），
+	// 这类帧没有 error 字段。不在这里识别，转发链路会当成「无内容」静默返回空答复，
+	// 测试连接会误报「额度已耗尽」。识别后按账号级错误处理，网关可换账号重试。
+	if code, msg := traeStreamBusinessError(event); code != 0 {
+		return fmt.Sprintf("%s（code=%d）", msg, code)
+	}
 	kind := traeStringValue(event, "type", "event")
 	if kind != "error" && event["error"] == nil {
 		return ""
@@ -1078,112 +1124,155 @@ func traeFailoverError(msg string) error {
 // 走真实对话链路（llm_utils_chat + function 回退），把上游回答作为测试内容回显；
 // 不复用 OpenAI 兼容测试，那条路径会索要 API Key（Trae 是 OAuth 账号）。
 func (s *AccountTestService) testTraeAccountConnection(c *gin.Context, account *Account, modelID, prompt string) error {
-    site := traeSiteForPlatform(account.Platform)
-    if site == nil {
-        return s.sendErrorAndEnd(c, "Trae 平台配置缺失")
-    }
-    token := traeTokenOf(account.Credentials)
-    if token.Access == "" {
-        return s.sendErrorAndEnd(c, "账号缺少登录态，请重新授权")
-    }
-    if strings.TrimSpace(prompt) == "" {
-        prompt = "hi"
-    }
-    model := strings.TrimSpace(modelID)
-    if model == "" {
-        model = firstTraeModelID(account)
-    }
-    if model == "" {
-        return s.sendErrorAndEnd(c, "没有可用模型，请先同步模型目录")
-    }
+	site := traeSiteForPlatform(account.Platform)
+	if site == nil {
+		return s.sendErrorAndEnd(c, "Trae 平台配置缺失")
+	}
+	token := traeTokenOf(account.Credentials)
+	if token.Access == "" {
+		return s.sendErrorAndEnd(c, "账号缺少登录态，请重新授权")
+	}
+	if strings.TrimSpace(prompt) == "" {
+		prompt = "hi"
+	}
+	model := strings.TrimSpace(modelID)
+	if model == "" {
+		model = firstTraeModelID(account)
+	}
+	if model == "" {
+		return s.sendErrorAndEnd(c, "没有可用模型，请先同步模型目录")
+	}
 
-    c.Writer.Header().Set("Content-Type", "text/event-stream")
-    c.Writer.Header().Set("Cache-Control", "no-cache")
-    c.Writer.Header().Set("Connection", "keep-alive")
-    c.Writer.Header().Set("X-Accel-Buffering", "no")
-    c.Writer.Flush()
+	c.Writer.Header().Set("Content-Type", "text/event-stream")
+	c.Writer.Header().Set("Cache-Control", "no-cache")
+	c.Writer.Header().Set("Connection", "keep-alive")
+	c.Writer.Header().Set("X-Accel-Buffering", "no")
+	c.Writer.Flush()
 
-    var lastErr error
-    // 映射里的第一个模型经常是 auto / 自动路由模型（如 Doubao-Seed-Evolving-auto），
-    // IDE 协议下上游只返回 reasoning 或空正文。只测这一个模型会把额度正常的账号
-    // 误判成「额度耗尽」，因此按候选序列回退，最多尝试 3 个模型。
-    for _, candidate := range traeTestModelCandidates(account, model) {
-        body, err := json.Marshal(map[string]any{
-            "messages": []map[string]any{{"role": "user", "content": prompt}},
-            "model":    candidate,
-        })
-        if err != nil {
-            return s.sendErrorAndEnd(c, "构造测试请求失败: "+err.Error())
-        }
-        s.sendEvent(c, TestEvent{Type: "test_start", Model: candidate})
-        for _, function := range traeChatFunctions {
-            devName := traeDevModelNameOf(account.Credentials, candidate)
-            payload, buildErr := buildTraeChatPayload(account, body, candidate, devName, function)
-            if buildErr != nil {
-                return s.sendErrorAndEnd(c, buildErr.Error())
-            }
-            resp, callErr := traeChatUpstream(c.Request.Context(), site, token, payload)
-            if callErr != nil {
-                return s.sendErrorAndEnd(c, callErr.Error())
-            }
-            if resp.StatusCode != http.StatusOK {
-                raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
-                _ = resp.Body.Close()
-                code := traeUpstreamCode(raw)
-                lastErr = fmt.Errorf("上游 HTTP %d: %s", resp.StatusCode, traeTrimBody(raw))
-                if traeChatFunctionFallbackCodes[code] {
-                    continue
-                }
-                return s.sendErrorAndEnd(c, lastErr.Error())
-            }
+	// 先跑一轮真实对话。上游 4011 限流是账号级/时段性的（同机其它客户端占用
+	// 限流额度时也会出现），此时账号本身正常，等一会儿再试一次往往就能出正文，
+	// 直接判失败会把可用账号误标成不可用。
+	rateLimited, err := s.traeTestChatOnce(c, account, site, token, model, prompt)
+	if rateLimited {
+		time.Sleep(1500 * time.Millisecond)
+		rateLimited, err = s.traeTestChatOnce(c, account, site, token, model, prompt)
+	}
+	if err != nil {
+		return s.sendErrorAndEnd(c, err.Error())
+	}
+	if rateLimited {
+		return s.sendErrorAndEnd(c, "上游限流(4011)：账号凭据与额度正常，本次请求被上游限流（可能被其它客户端占用），请稍后重试")
+	}
+	return nil
+}
 
-            var content strings.Builder
-            scanner := bufio.NewScanner(resp.Body)
-            scanner.Buffer(make([]byte, 0, 64<<10), 4<<20)
-            for scanner.Scan() {
-                line := strings.TrimSpace(scanner.Text())
-                if !strings.HasPrefix(line, "data:") {
-                    continue
-                }
-                payloadText := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-                if payloadText == "" || payloadText == "[DONE]" {
-                    continue
-                }
-                var event map[string]any
-                if err := json.Unmarshal([]byte(payloadText), &event); err != nil {
-                    continue
-                }
-                if msg := traeEventError(event); msg != "" {
-                    _ = resp.Body.Close()
-                    return s.sendErrorAndEnd(c, msg)
-                }
-                // 与转发链路一致：先判是否为正文事件。不加这层过滤会把 error /
-                // usage / done 等事件里的同名字段当正文取出来，导致账号明明可用
-                // （网关调用 200）却被判成「上游未返回文本内容」。
-                if !traeIsAnswerEvent(event) {
-                    continue
-                }
-                if text := traeDeltaText(event); text != "" {
-                    content.WriteString(text)
-                    s.sendEvent(c, TestEvent{Type: "content", Text: text})
-                }
-            }
-            _ = resp.Body.Close()
+// traeTestChatOnce 跑一轮测试对话：按候选模型回退，任一候选产出正文即成功。
+// rateLimited 表示本轮因上游限流失败，调用方可据此重试。
+func (s *AccountTestService) traeTestChatOnce(c *gin.Context, account *Account, site *traeSite, token traeToken, model, prompt string) (bool, error) {
+	var lastErr error
+	rateLimited := false
+	// 映射里的第一个模型经常是 auto / 自动路由模型（如 Doubao-Seed-Evolving-auto），
+	// IDE 协议下上游只返回 reasoning 或空正文。只测这一个模型会把额度正常的账号
+	// 误判成「额度耗尽」，因此按候选序列回退。
+	for _, candidate := range traeTestModelCandidates(account, model) {
+		body, err := json.Marshal(map[string]any{
+			"messages": []map[string]any{{"role": "user", "content": prompt}},
+			"model":    candidate,
+		})
+		if err != nil {
+			return false, fmt.Errorf("构造测试请求失败: %w", err)
+		}
+		s.sendEvent(c, TestEvent{Type: "test_start", Model: candidate})
+		abortModel := ""
+		for _, function := range traeChatFunctions {
+			devName := traeDevModelNameOf(account.Credentials, candidate)
+			payload, buildErr := buildTraeChatPayload(account, body, candidate, devName, function)
+			if buildErr != nil {
+				return false, buildErr
+			}
+			resp, callErr := traeChatUpstream(c.Request.Context(), site, token, payload)
+			if callErr != nil {
+				return false, callErr
+			}
+			if resp.StatusCode != http.StatusOK {
+				raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+				_ = resp.Body.Close()
+				code := traeUpstreamCode(raw)
+				lastErr = fmt.Errorf("上游 HTTP %d: %s", resp.StatusCode, traeTrimBody(raw))
+				if traeChatFunctionFallbackCodes[code] {
+					continue
+				}
+				return false, lastErr
+			}
 
-            if strings.TrimSpace(content.String()) == "" {
-                // 该模型在 IDE 协议下没有正文：auto/路由模型常常如此，也可能额度真的
-                // 耗尽。记录原因后换下一个候选模型，全部候选都空才判定不可用。
-                lastErr = fmt.Errorf("模型 %s 未返回正文（可能不支持该协议或额度已耗尽）", candidate)
-                continue
-            }
-            s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})
-            return nil
-        }
-    }
-    if lastErr == nil {
-        lastErr = fmt.Errorf("上游拒绝了这次请求")
-    }
-    return s.sendErrorAndEnd(c, lastErr.Error())
+			var content strings.Builder
+			limited := false
+			scanner := bufio.NewScanner(resp.Body)
+			scanner.Buffer(make([]byte, 0, 64<<10), 4<<20)
+			for scanner.Scan() {
+				line := strings.TrimSpace(scanner.Text())
+				if !strings.HasPrefix(line, "data:") {
+					continue
+				}
+				payloadText := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+				if payloadText == "" || payloadText == "[DONE]" {
+					continue
+				}
+				var event map[string]any
+				if err := json.Unmarshal([]byte(payloadText), &event); err != nil {
+					continue
+				}
+				// 限流/业务错误写在顶层 code 里，既不是 error 字段也不是正文事件；
+				// 不单独识别就会落到「未返回正文」的误判文案上。
+				if code, msg := traeStreamBusinessError(event); code != 0 {
+					if code == traeRateLimitCode {
+						limited = true
+						rateLimited = true
+						lastErr = fmt.Errorf("上游限流(4011)")
+						break
+					}
+					_ = resp.Body.Close()
+					return false, fmt.Errorf("上游错误 %d: %s", code, msg)
+				}
+				if msg := traeEventError(event); msg != "" {
+					_ = resp.Body.Close()
+					return false, fmt.Errorf("%s", msg)
+				}
+				// 与转发链路一致：先判是否为正文事件。不加这层过滤会把 error /
+				// usage / done 等事件里的同名字段当正文取出来，导致账号明明可用
+				// （网关调用 200）却被判成「上游未返回文本内容」。
+				if !traeIsAnswerEvent(event) {
+					continue
+				}
+				if text := traeDeltaText(event); text != "" {
+					content.WriteString(text)
+					s.sendEvent(c, TestEvent{Type: "content", Text: text})
+				}
+			}
+			_ = resp.Body.Close()
+			if limited {
+				abortModel = "rate_limited"
+				break
+			}
+			if strings.TrimSpace(content.String()) == "" {
+				// 该模型在 IDE 协议下没有正文：auto/路由模型常常如此，也可能额度真的
+				// 耗尽。记录原因后换下一个候选模型，全部候选都空才判定不可用。
+				lastErr = fmt.Errorf("模型 %s 未返回正文（可能不支持该协议或额度已耗尽）", candidate)
+				abortModel = "no_content"
+				break
+			}
+			s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})
+			return false, nil
+		}
+		if abortModel == "rate_limited" {
+			// 限流与模型无关，换模型没有意义，交给调用方等一会儿重试。
+			break
+		}
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("上游拒绝了这次请求")
+	}
+	return rateLimited, lastErr
 }
 
 // traeTestModelCandidates 返回测试连接依次尝试的模型序列：优先非 auto / 路由模型，

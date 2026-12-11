@@ -761,20 +761,10 @@ func normalizeChannelMonitorV2Config(cfg *ChannelMonitorV2Config) error {
 	}
 	cfg.IgnoredErrorCategories = normalizeChannelMonitorV2IgnoredCategories(cfg.IgnoredErrorCategories)
 	cfg.HealthThresholds = NormalizeChannelMonitorV2HealthThresholds(cfg.HealthThresholds)
-	seen := make(map[string]struct{}, len(cfg.Platforms))
-	for i := range cfg.Platforms {
-		p := &cfg.Platforms[i]
-		p.Platform = strings.ToLower(strings.TrimSpace(p.Platform))
-		if p.Platform == "" {
-			return fmt.Errorf("%w: empty platform", ErrChannelMonitorV2InvalidConfig)
-		}
-		if _, ok := seen[p.Platform]; ok {
-			return fmt.Errorf("%w: duplicate platform %s", ErrChannelMonitorV2InvalidConfig, p.Platform)
-		}
-		seen[p.Platform] = struct{}{}
-		p.Models = normalizeStringSet(p.Models)
-	}
-	sort.Slice(cfg.Platforms, func(i, j int) bool { return cfg.Platforms[i].Platform < cfg.Platforms[j].Platform })
+	// Monitoring is group-level: the platform/model allow-list is retired. The
+	// platform inventory comes from live traffic and every real model name is
+	// shown, so any client-supplied list is dropped instead of being persisted.
+	cfg.Platforms = nil
 	return nil
 }
 

@@ -1,8 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import Select from '@/components/common/Select.vue'
 import MonitorSettingsPanel from '../MonitorSettingsPanel.vue'
-import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'
 import type { MonitorConfig } from '@/api/channelMonitorV2'
 
 const mocks = vi.hoisted(() => ({
@@ -36,11 +34,8 @@ function config(): MonitorConfig {
     version: 2,
     enabled: true,
     refresh_interval_seconds: 60,
-    platforms: [
-      { platform: 'openai', enabled: false, models: ['gpt-4'] },
-      { platform: 'custom-provider', enabled: true, models: ['custom-model'] },
-    ],
-    group_ids: [42],
+    platforms: [],
+    group_ids: [],
     ignored_error_categories: [],
     health_thresholds: {
       minimum_sample: 70, warning_error_rate: 0.1, critical_error_rate: 0.3,
@@ -62,92 +57,59 @@ function button(wrapper: Awaited<ReturnType<typeof panel>>, key: string) {
   return wrapper.findAll('button').find((item) => item.text() === 'channelMonitorV2.settings.' + key)!
 }
 
-async function add(wrapper: Awaited<ReturnType<typeof panel>>, platform: string) {
-  wrapper.findComponent(Select).vm.$emit('update:modelValue', platform)
-  await flushPromises()
-  await button(wrapper, 'addPlatform').trigger('click')
-}
+const liveGroups = [
+  { id: 4, name: 'Trae 国内版', platform: 'trae_cn' },
+  { id: 2, name: 'WorkBuddy 国内版', platform: 'workbuddy_cn' },
+]
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.groups.mockResolvedValue([])
+  mocks.groups.mockResolvedValue(liveGroups)
   mocks.updateConfig.mockImplementation(async (value) => JSON.parse(JSON.stringify(value)))
 })
 
-describe('MonitorSettingsPanel platform configuration', () => {
-  it('adds a missing provider and saves its models without changing existing settings', async () => {
-    const original = config()
-    const wrapper = await panel(original)
-    expect(button(wrapper, 'save').attributes('disabled')).toBeDefined()
-    expect(wrapper.findComponent(Select).props('options')).not.toContainEqual(expect.objectContaining({ value: 'openai' }))
-
-    await wrapper.findComponent(Select).find('button').trigger('click')
-    const option = wrapper.findAll('[role="option"]').find((item) => item.text() === 'DeepSeek')!
-    await option.trigger('click')
-    await button(wrapper, 'addPlatform').trigger('click')
-    expect(button(wrapper, 'addPlatform').attributes('disabled')).toBeDefined()
-    expect(wrapper.findComponent(Select).props('options')).not.toContainEqual(
-      expect.objectContaining({ value: 'deepseek' })
-    )
-    const models = wrapper.findAll('input[type="text"]').at(-1)!
-    await models.setValue(' deepseek-chat, deepseek-reasoner, deepseek-chat ')
+describe('MonitorSettingsPanel group configuration', () => {
+  it('selects routing groups from the live group list and saves their ids', async () => {
+    const wrapper = await panel()
+    const boxes = wrapper.findAll('input[type="checkbox"]')
+    expect(boxes).toHaveLength(2)
+    await boxes[1].setValue(true)
+    await flushPromises()
     await button(wrapper, 'save').trigger('click')
     await flushPromises()
-
-    expect(mocks.updateConfig).toHaveBeenCalledWith({
-      ...original,
-      platforms: [...original.platforms, {
-        platform: 'deepseek', enabled: true, models: ['deepseek-chat', 'deepseek-reasoner'],
-      }],
-    })
-    expect(button(wrapper, 'save').attributes('disabled')).toBeDefined()
-    expect(original.platforms).toHaveLength(2)
-
-    const persisted = mocks.updateConfig.mock.results[0].value
-    wrapper.unmount()
-    const reloaded = await panel(await persisted)
-    expect((reloaded.findAll('input[type="text"]').at(-1)!.element as HTMLInputElement).value).toBe('deepseek-chat, deepseek-reasoner')
-    expect(reloaded.findComponent(Select).props('options')).not.toContainEqual(
-      expect.objectContaining({ value: 'deepseek' })
-    )
-    reloaded.unmount()
-  })
-
-  it('can start with no configured platforms and rejects duplicate additions', async () => {
-    const wrapper = await panel({ ...config(), platforms: [] })
-    expect(button(wrapper, 'addPlatform').attributes('disabled')).toBeDefined()
-    await add(wrapper, 'kimi')
-    await add(wrapper, 'kimi')
-    await button(wrapper, 'save').trigger('click')
-    await flushPromises()
-    expect(mocks.updateConfig.mock.calls[0][0].platforms).toEqual([
-      { platform: 'kimi', enabled: true, models: [] },
-    ])
+    expect(mocks.updateConfig.mock.calls[0][0].group_ids).toContain(2)
     wrapper.unmount()
   })
 
-  it('restores the server config and available options when saving fails', async () => {
+  it('drops the selection again when the same group is unchecked', async () => {
+    const wrapper = await panel({ ...config(), group_ids: [4] })
+    const box = wrapper.findAll('input[type="checkbox"]')[0]
+    expect((box.element as HTMLInputElement).checked).toBe(true)
+    await box.setValue(false)
+    await flushPromises()
+    await button(wrapper, 'save').trigger('click')
+    await flushPromises()
+    expect(mocks.updateConfig.mock.calls[0][0].group_ids).toEqual([])
+    wrapper.unmount()
+  })
+
+  it('surfaces save failures and reloads the server config', async () => {
     const wrapper = await panel()
     mocks.updateConfig.mockRejectedValueOnce(new Error('save failed'))
-    await add(wrapper, 'minimax')
+    await wrapper.findAll('input[type="checkbox"]')[0].setValue(true)
+    await flushPromises()
     await button(wrapper, 'save').trigger('click')
     await flushPromises()
     expect(mocks.showError).toHaveBeenCalledOnce()
-    expect(wrapper.findComponent(Select).props('options')).toContainEqual(
-      expect.objectContaining({ value: 'minimax' })
-    )
-    expect(wrapper.findAll('input[type="text"]')).toHaveLength(2)
-    expect(button(wrapper, 'save').attributes('disabled')).toBeDefined()
+    expect(mocks.getConfig).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
 
-  it('hides the add control after every supported platform is configured', async () => {
-    const wrapper = await panel({
-      ...config(),
-      platforms: CONCRETE_PLATFORM_OPTIONS.map(({ value }) => ({ platform: value, enabled: true, models: [] })),
-    })
-    expect(wrapper.findComponent(Select).exists()).toBe(false)
-    expect(button(wrapper, 'addPlatform')).toBeUndefined()
+  it('no longer ships a hardcoded platform / model allow-list editor', async () => {
+    const wrapper = await panel()
+    expect(wrapper.text()).not.toContain('channelMonitorV2.settings.platformsTitle')
+    expect(wrapper.findAll('button').find((item) => item.text() === 'channelMonitorV2.settings.addPlatform')).toBeUndefined()
+    expect(wrapper.findAll('input[type="text"]')).toHaveLength(0)
     wrapper.unmount()
   })
 })

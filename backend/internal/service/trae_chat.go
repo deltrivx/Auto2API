@@ -1049,6 +1049,18 @@ func traeFinishReason(event map[string]any) string {
 // 从而把凭据与额度都正常的账号误判成不可用。
 const traeRateLimitCode = 4011
 
+// traeRateLimitError 统一构造限流错误，保留上游原文。
+//
+// 4011 至少有三种成因：账号本轮额度用尽、出口 IP 被同机其它客户端占用、
+// 以及上游对该账号的时段性风控。三者处置方式不同（等额度 / 换出口 / 停用账号），
+// 只报一个 4011 无法区分，所以原文必须带出来。
+func traeRateLimitError(upstreamMsg string) error {
+	if detail := strings.TrimSpace(upstreamMsg); detail != "" {
+		return fmt.Errorf("上游限流(4011)：%s", detail)
+	}
+	return fmt.Errorf("上游限流(4011)")
+}
+
 // traeStreamBusinessError 识别 SSE 顶层业务错误帧，返回 (code, message)。
 // 非错误帧返回 (0, "")。
 func traeStreamBusinessError(event map[string]any) (int, string) {
@@ -1228,7 +1240,7 @@ func (s *AccountTestService) traeTestChatOnce(c *gin.Context, account *Account, 
 					if code == traeRateLimitCode {
 						limited = true
 						rateLimited = true
-						lastErr = fmt.Errorf("上游限流(4011)")
+						lastErr = traeRateLimitError(msg)
 						break
 					}
 					_ = resp.Body.Close()

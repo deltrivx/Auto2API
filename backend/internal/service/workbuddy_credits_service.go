@@ -124,12 +124,10 @@ func parseWorkBuddyCredits(body []byte) (*WorkBuddyCredits, error) {
 		remainSum += g.Remain
 		usedSum += g.Used
 	}
-	if out.Total == 0 {
-		if totalSum > 0 {
-			out.Total = totalSum
-		} else {
-			out.Total = remainSum
-		}
+	if totalSum > 0 {
+		out.Total = totalSum
+	} else if out.Total == 0 {
+		out.Total = remainSum
 	}
 	out.RemainTotal = remainSum
 	out.UsedTotal = usedSum

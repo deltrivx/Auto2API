@@ -61,16 +61,10 @@ export const PROVIDERS: readonly Provider[] = [
 /**
  * 仅支持配额模式（无探活 adapter）的 provider。
  *
- * OAuth 直连平台（WorkBuddy / Trae）没有 API key 也没有独立探活 adapter，
- * 监控只能读关联账号的上游额度，因此一并归入本组。
+ * 只有 antigravity：上游只有 IDE 代理形态，没有可打的 Chat/Responses 入口。
+ * WorkBuddy / Trae 已具备 OpenAI 兼容探活 adapter，可按渠道探活，不再强制绑账号。
  */
-export const QUOTA_ONLY_PROVIDERS: readonly Provider[] = [
-  PROVIDER_ANTIGRAVITY,
-  PROVIDER_WORKBUDDY_CN,
-  PROVIDER_WORKBUDDY_INTL,
-  PROVIDER_TRAE_CN,
-  PROVIDER_TRAE_INTL,
-]
+export const QUOTA_ONLY_PROVIDERS: readonly Provider[] = [PROVIDER_ANTIGRAVITY]
 
 /** 该 provider 是否只支持配额模式。 */
 export function isQuotaOnlyProvider(provider: Provider): boolean {
@@ -93,12 +87,11 @@ export function isOAuthOnlyProvider(provider: Provider): boolean {
 /**
  * 可在「新增渠道监控」里选择的平台。
  *
- * Auto2API 现在只有 OAuth 直连账号（WorkBuddy / Trae 双站点），没有可手工建渠道
- * 的 API Key 平台；旧平台（openai/anthropic/gemini/grok/antigravity/kimi/zhipu/
- * deepseek/minimax/opencode_go）已下线，不再出现在新建入口，只在历史数据渲染时
- * 通过 PROVIDERS / useChannelMonitorFormat 保持可读。
+ * 渠道监控按"渠道"维度建模：endpoint + api_key + 模型做探活，配额只是可选附加。
+ * 因此所有具备探活 adapter 的平台（含 WorkBuddy / Trae 的 OpenAI 兼容入口）都可新建；
+ * antigravity 仅有配额能力，由 QUOTA_ONLY_PROVIDERS 约束为 quota 模式。
  */
-export const MONITOR_PROVIDERS: readonly Provider[] = [...OAUTH_ONLY_PROVIDERS]
+export const MONITOR_PROVIDERS: readonly Provider[] = [...PROVIDERS]
 
 export const CHECK_MODES: readonly CheckMode[] = [
   CHECK_MODE_PROBE,

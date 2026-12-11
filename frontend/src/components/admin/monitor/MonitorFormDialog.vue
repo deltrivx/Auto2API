@@ -260,6 +260,7 @@ import MonitorKeyPickerDialog from '@/components/admin/monitor/MonitorKeyPickerD
 import MonitorAdvancedRequestConfig from '@/components/admin/monitor/MonitorAdvancedRequestConfig.vue'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
+import { useMonitorPlatformOptions } from '@/composables/useMonitorPlatformOptions'
 import {
   PROVIDER_OPENAI,
   PROVIDER_ANTHROPIC,
@@ -269,7 +270,6 @@ import {
   PROVIDER_DEEPSEEK,
   PROVIDER_MINIMAX,
   PROVIDER_OPENCODE_GO,
-  MONITOR_PROVIDERS,
   isQuotaOnlyProvider,
   API_MODE_CHAT_COMPLETIONS,
   API_MODE_RESPONSES,
@@ -468,13 +468,29 @@ interface ProviderOption {
   label: string
 }
 
-// 平台选项统一由 MONITOR_PROVIDERS 派生：只列出当前真实存在的 OAuth 直连平台，
-// 弹窗不再维护手写清单（历史上这里漏项导致新平台根本选不到，旧平台也删不净）。
+// 平台选项只由真实账号库派生（useMonitorPlatformOptions）：本实例没有账号的平台不再出现在列表里。
+const { platforms: monitorPlatforms, load: loadMonitorPlatforms } = useMonitorPlatformOptions()
 const providerOptions = computed<ProviderOption[]>(() =>
-  MONITOR_PROVIDERS.map((value) => {
+  monitorPlatforms.value.map((value) => {
     const key = `monitorCommon.providers.${value}`
-    return { value, label: te(key) ? t(key) : value }
+    return { value: value as Provider, label: te(key) ? t(key) : value }
   }),
+)
+watch(
+  () => props.show,
+  (visible) => {
+    if (visible) void loadMonitorPlatforms()
+  },
+  { immediate: true },
+)
+// 默认平台跟随可用平台：账号库里没有默认平台时自动落到第一个真实存在的平台。
+watch(
+  monitorPlatforms,
+  (list) => {
+    if (list.length === 0) return
+    if (!list.includes(form.provider)) form.provider = list[0] as Provider
+  },
+  { immediate: true },
 )
 
 // 国产 provider 预填的官方 endpoint（仅探活侧；配额模式 endpoint 可留空）。

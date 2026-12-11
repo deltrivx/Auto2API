@@ -244,11 +244,11 @@ import Icon from '@/components/icons/Icon.vue'
 import MonitorAdvancedRequestConfig from '@/components/admin/monitor/MonitorAdvancedRequestConfig.vue'
 import MonitorTemplateApplyPickerDialog from '@/components/admin/monitor/MonitorTemplateApplyPickerDialog.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
+import { useMonitorPlatformOptions } from '@/composables/useMonitorPlatformOptions'
 import {
   PROVIDER_ANTHROPIC,
   PROVIDER_OPENAI,
   PROVIDERS,
-  MONITOR_PROVIDERS,
   API_MODE_CHAT_COMPLETIONS,
   API_MODE_RESPONSES,
 } from '@/constants/channelMonitor'
@@ -260,16 +260,35 @@ const emit = defineEmits<{
   (e: 'updated'): void
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const appStore = useAppStore()
 const { providerPickerClass } = useChannelMonitorFormat()
 
-// 平台列表统一由 MONITOR_PROVIDERS 派生，避免新增/下线平台时在多个弹窗里各写一份。
+// 平台页签只由真实账号库派生（useMonitorPlatformOptions），弹窗里不维护写死清单。
+const { platforms: monitorPlatforms, load: loadMonitorPlatforms } = useMonitorPlatformOptions()
 const providerTabs = computed<{ value: Provider; label: string }[]>(() =>
-  MONITOR_PROVIDERS.map((p) => ({ value: p, label: t(`monitorCommon.providers.${p}`) })),
+  monitorPlatforms.value.map((platform) => {
+    const key = `monitorCommon.providers.${platform}`
+    return { value: platform as Provider, label: te(key) ? t(key) : platform }
+  }),
+)
+watch(
+  () => props.show,
+  (visible) => {
+    if (visible) void loadMonitorPlatforms()
+  },
+  { immediate: true },
 )
 
 const activeProvider = ref<Provider>(PROVIDER_ANTHROPIC)
+watch(
+  providerTabs,
+  (tabs) => {
+    if (tabs.length === 0) return
+    if (!tabs.some((tab) => tab.value === activeProvider.value)) activeProvider.value = tabs[0].value
+  },
+  { immediate: true },
+)
 const templates = ref<ChannelMonitorTemplate[]>([])
 const loading = ref(false)
 let listRequestId = 0

@@ -61,12 +61,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Provider } from '@/api/admin/channelMonitor'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { MONITOR_PROVIDERS } from '@/constants/channelMonitor'
+import { useMonitorPlatformOptions } from '@/composables/useMonitorPlatformOptions'
 
 defineProps<{
   loading: boolean
@@ -83,15 +83,20 @@ const search = defineModel<string>('search', { required: true })
 const provider = defineModel<Provider | ''>('provider', { required: true })
 const enabled = defineModel<'' | 'true' | 'false'>('enabled', { required: true })
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
-// 平台筛选项与新建入口共用 MONITOR_PROVIDERS，避免两处手写清单各写一份旧平台。
+// 平台筛选项只枚举真实账号库中存在的平台（useMonitorPlatformOptions），不再维护写死清单。
+const { platforms: monitorPlatforms, load: loadMonitorPlatforms } = useMonitorPlatformOptions()
+onMounted(() => {
+  void loadMonitorPlatforms()
+})
+
 const providerFilterOptions = computed(() => [
   { value: '', label: t('admin.channelMonitor.allProviders') },
-  ...MONITOR_PROVIDERS.map((value) => ({
-    value,
-    label: t(`monitorCommon.providers.${value}`),
-  })),
+  ...monitorPlatforms.value.map((platform) => {
+    const key = `monitorCommon.providers.${platform}`
+    return { value: platform as Provider, label: te(key) ? t(key) : platform }
+  }),
 ])
 
 const enabledFilterOptions = computed(() => [

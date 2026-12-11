@@ -206,7 +206,13 @@ func (r *channelMonitorV2Repository) GetDimensions(ctx context.Context, filter s
 		result.Platforms = append(result.Platforms, service.ChannelMonitorV2Dimension{Value: value, Label: value, RequestCount: count})
 	}
 	for value, meta := range modelCounts {
-		result.Models = append(result.Models, service.ChannelMonitorV2Dimension{Value: value, Label: channelMonitorV2ModelLabel(value), Platform: meta.platform, RequestCount: meta.count})
+		// value is the platform-scoped key "platform\x00model"; the label must show
+		// only the model name, otherwise pickers render the raw separator.
+		label := value
+		if idx := strings.IndexByte(value, 0); idx >= 0 {
+			label = value[idx+1:]
+		}
+		result.Models = append(result.Models, service.ChannelMonitorV2Dimension{Value: value, Label: channelMonitorV2ModelLabel(label), Platform: meta.platform, RequestCount: meta.count})
 	}
 	for id, value := range groupCounts {
 		result.Groups = append(result.Groups, service.ChannelMonitorV2GroupDimension{ID: id, Name: value.name, Platform: value.platform, RequestCount: value.count})

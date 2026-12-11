@@ -84,15 +84,6 @@ export function isOAuthOnlyProvider(provider: Provider): boolean {
   return OAUTH_ONLY_PROVIDERS.includes(provider)
 }
 
-/**
- * 可在「新增渠道监控」里选择的平台。
- *
- * 渠道监控按"渠道"维度建模：endpoint + api_key + 模型做探活，配额只是可选附加。
- * 因此所有具备探活 adapter 的平台（含 WorkBuddy / Trae 的 OpenAI 兼容入口）都可新建；
- * antigravity 仅有配额能力，由 QUOTA_ONLY_PROVIDERS 约束为 quota 模式。
- */
-export const MONITOR_PROVIDERS: readonly Provider[] = [...PROVIDERS]
-
 export const CHECK_MODES: readonly CheckMode[] = [
   CHECK_MODE_PROBE,
   CHECK_MODE_QUOTA,

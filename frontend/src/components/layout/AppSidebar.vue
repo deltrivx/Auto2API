@@ -690,14 +690,11 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/users', label: t('nav.users'), icon: UsersIcon, hideInSimpleMode: true },
     { path: '/admin/groups', label: t('nav.groups'), icon: FolderIcon },
     {
-      path: '/admin/channels',
-      label: t('nav.channelManagement'),
-      icon: ChannelIcon,
+      path: '/admin/channels/monitor',
+      label: t('nav.channelMonitor'),
+      icon: SignalIcon,
       hideInSimpleMode: true,
-      expandOnly: true,
-      children: [
-        { path: '/admin/channels/monitor', label: t('nav.channelMonitor'), icon: SignalIcon, featureFlag: flagChannelMonitor },
-      ],
+      featureFlag: flagChannelMonitor,
     },
     { path: '/admin/accounts', label: t('nav.accounts'), icon: GlobeIcon },
     { path: '/admin/credits-tasks', label: t('nav.creditsTasks'), icon: BoltIcon },

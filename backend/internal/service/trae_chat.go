@@ -611,11 +611,23 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 		if msg := traeTrimBody(rawErr); traeModelUnavailableError(msg) {
 			return nil, traeModelUnavailableFailure(msg)
 		}
-		return nil, fmt.Errorf("trae: 上游 HTTP %d: %s", upstream.StatusCode, traeTrimBody(rawErr))
+		// 上游也会用 HTTP 429 / 403 + rate limit 文案表达限流（magpie 的
+		// failure() 正是这么兜的）。这类是账号级现象：标短时避让、回 429，
+		// 并把上游原话带出去，而不是抛一个看不出原因的 502。
+		detail := traeTrimBody(rawErr)
+		if upstream.StatusCode == http.StatusTooManyRequests ||
+			traeQuotaCode(code) ||
+			(upstream.StatusCode == http.StatusForbidden && traeRateLimitedError(detail)) {
+			markTraeRateLimited(ctx, s.accountRepo, account, code, detail)
+			return nil, traeQuotaFailure(site, code, detail, strings.TrimRight(site.ModelHost, "/"))
+		}
+		return nil, fmt.Errorf("trae: 上游 HTTP %d（模型 %s，function %s，%s%s）: %s",
+			upstream.StatusCode, upstreamModel, candidate, site.ModelHost, traeChatPath, detail)
 	}
 	if resp == nil {
 		if lastErr == nil {
-			lastErr = fmt.Errorf("trae: 上游拒绝了这次请求")
+			lastErr = fmt.Errorf("trae: 上游拒绝了这次请求（模型 %s，function %s，%s%s）",
+				upstreamModel, function, site.ModelHost, traeChatPath)
 		}
 		return nil, lastErr
 	}
@@ -697,6 +709,12 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 			if reason := traeFinishReason(event); reason != "" {
 				finishReason = reason
 			}
+			// 配额/限流写在 SSE 顶层的业务码里（4008/1005/4011），必须先按码分流：
+			// 4011 若走到下面的通用 failover，客户端只会看到一个 502，既没有码也没有
+			// 上游原话。magpie 对这三个码统一出 429 rate_limit_error 并保留原文。
+			if code, msg := traeStreamBusinessError(event); code != 0 {
+				return nil, s.traeBusinessCodeFailure(ctx, site, account, code, msg)
+			}
 			if errMsg := traeEventError(event); errMsg != "" {
 				// 这个账号拿不到这个模型：换号也拿不到，直接回 model_not_found。
 				if traeModelUnavailableError(errMsg) {
@@ -705,7 +723,8 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 				// 触发用量限制：短时避让，让其他账号先服务，到点自动恢复。
 				// 这不是额度耗尽——账号 available 仍有余额，凌晨就恢复。
 				if traeRateLimitedError(errMsg) {
-					markTraeRateLimited(ctx, s.accountRepo, account)
+					markTraeRateLimited(ctx, s.accountRepo, account, 0, errMsg)
+					return nil, traeQuotaFailure(site, 0, errMsg, strings.TrimRight(site.ModelHost, "/"))
 				}
 				// 额度耗尽 / 风控 / 登录态失效都是账号级问题，换号通常能继续；
 				// 交给网关 failover，避免把 502 直接抛给客户端。
@@ -731,9 +750,14 @@ func (s *OpenAIGatewayService) forwardTraeChatCompletions(
 		if reason := traeFinishReason(event); reason != "" {
 			finishReason = reason
 		}
+		// 正文事件里也可能夹带业务错误帧，同样按码分流（4008/1005/4011 → 429）。
+		if code, msg := traeStreamBusinessError(event); code != 0 {
+			return nil, s.traeBusinessCodeFailure(ctx, site, account, code, msg)
+		}
 		if errMsg := traeEventError(event); errMsg != "" {
 			if traeRateLimitedError(errMsg) {
-				markTraeRateLimited(ctx, s.accountRepo, account)
+				markTraeRateLimited(ctx, s.accountRepo, account, 0, errMsg)
+				return nil, traeQuotaFailure(site, 0, errMsg, strings.TrimRight(site.ModelHost, "/"))
 			}
 			// 额度耗尽 / 风控 / 登录态失效都是账号级问题，换号通常能继续；
 			// 交给网关 failover，避免把 502 直接抛给客户端。
@@ -1054,13 +1078,6 @@ const traeRateLimitCode = 4011
 // 4011 至少有三种成因：账号本轮额度用尽、出口 IP 被同机其它客户端占用、
 // 以及上游对该账号的时段性风控。三者处置方式不同（等额度 / 换出口 / 停用账号），
 // 只报一个 4011 无法区分，所以原文必须带出来。
-func traeRateLimitError(upstreamMsg string) error {
-	if detail := strings.TrimSpace(upstreamMsg); detail != "" {
-		return fmt.Errorf("上游限流(4011)：%s", detail)
-	}
-	return fmt.Errorf("上游限流(4011)")
-}
-
 // traeStreamBusinessError 识别 SSE 顶层业务错误帧，返回 (code, message)。
 // 非错误帧返回 (0, "")。
 func traeStreamBusinessError(event map[string]any) (int, string) {
@@ -1169,11 +1186,19 @@ func (s *AccountTestService) testTraeAccountConnection(c *gin.Context, account *
 		time.Sleep(1500 * time.Millisecond)
 		rateLimited, err = s.traeTestChatOnce(c, account, site, token, model, prompt)
 	}
+	if rateLimited {
+		// 与 magpie 对齐：限流不是账号故障，只做短时避让，不写错误状态。
+		// 文案必须保留上游原话与业务码，否则运维无法区分「配额用尽（4008）」
+		// 「套餐不允许（1005）」和「同一出口被限流（4011）」。
+		detail := "上游限流：本次请求被上游拒绝"
+		if err != nil && strings.TrimSpace(err.Error()) != "" {
+			detail = err.Error()
+		}
+		markTraeRateLimited(c.Request.Context(), s.accountRepo, account, 0, detail)
+		return s.sendErrorAndEnd(c, detail+"；账号凭据与额度完好，本次仅被上游限流，已短时移出调度池，稍后自动恢复")
+	}
 	if err != nil {
 		return s.sendErrorAndEnd(c, err.Error())
-	}
-	if rateLimited {
-		return s.sendErrorAndEnd(c, "上游限流(4011)：账号凭据与额度正常，本次请求被上游限流（可能被其它客户端占用），请稍后重试")
 	}
 	return nil
 }
@@ -1210,7 +1235,18 @@ func (s *AccountTestService) traeTestChatOnce(c *gin.Context, account *Account, 
 				raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 				_ = resp.Body.Close()
 				code := traeUpstreamCode(raw)
-				lastErr = fmt.Errorf("上游 HTTP %d: %s", resp.StatusCode, traeTrimBody(raw))
+				detail := traeTrimBody(raw)
+				// 上游也会用 HTTP 429 / 403 + rate limit 文案表达同一件事
+				// （magpie 的 failure() 正是这么兜的）。这类必须按限流处置，
+				// 否则会被当成账号故障，测试结论与真实可用性相反。
+				if resp.StatusCode == http.StatusTooManyRequests ||
+					traeQuotaCode(code) ||
+					(resp.StatusCode == http.StatusForbidden && traeRateLimitedError(detail)) {
+					return true, fmt.Errorf("%s", traeQuotaMessage(
+						site, code, detail, strings.TrimRight(site.ModelHost, "/")))
+				}
+				lastErr = fmt.Errorf("上游 HTTP %d: %s（模型 %s，function %s，%s%s）",
+					resp.StatusCode, detail, candidate, function, site.ModelHost, traeChatPath)
 				if traeChatFunctionFallbackCodes[code] {
 					continue
 				}
@@ -1237,18 +1273,27 @@ func (s *AccountTestService) traeTestChatOnce(c *gin.Context, account *Account, 
 				// 限流/业务错误写在顶层 code 里，既不是 error 字段也不是正文事件；
 				// 不单独识别就会落到「未返回正文」的误判文案上。
 				if code, msg := traeStreamBusinessError(event); code != 0 {
-					if code == traeRateLimitCode {
+					// 配额/限流与模型、function 都无关，换候选没有意义：
+					// 直接标记短时避让，并把码与上游原话原样带出去（对齐 magpie）。
+					if traeQuotaCode(code) {
 						limited = true
 						rateLimited = true
-						lastErr = traeRateLimitError(msg)
+						lastErr = fmt.Errorf("%s", traeQuotaMessage(
+							site, code, msg, strings.TrimRight(site.ModelHost, "/")))
 						break
 					}
 					_ = resp.Body.Close()
-					return false, fmt.Errorf("上游错误 %d: %s", code, msg)
+					if code == 1001 || code == 20101 || code == 401 {
+						return false, errTraeSignInLapsed
+					}
+					return false, fmt.Errorf("上游业务错误 code=%d: %s", code, msg)
 				}
 				if msg := traeEventError(event); msg != "" {
 					_ = resp.Body.Close()
-					return false, fmt.Errorf("%s", msg)
+					// 带上模型与 function：同一句上游文案在不同模型上的处置不同
+					// （模型不可用 → 换模型；账号被限 → 换账号），不标出来就没法判断。
+					return false, fmt.Errorf("%s（模型 %s，function %s，%s%s）",
+						msg, candidate, function, site.ModelHost, traeChatPath)
 				}
 				// 与转发链路一致：先判是否为正文事件。不加这层过滤会把 error /
 				// usage / done 等事件里的同名字段当正文取出来，导致账号明明可用
@@ -1282,7 +1327,11 @@ func (s *AccountTestService) traeTestChatOnce(c *gin.Context, account *Account, 
 		}
 	}
 	if lastErr == nil {
-		lastErr = fmt.Errorf("上游拒绝了这次请求")
+		// 走到这里说明候选模型与 function 全部没给出正文，也没给出具体错误：
+		// 把尝试范围标出来，否则这句兜底文案无法定位问题。
+		lastErr = fmt.Errorf("上游拒绝了这次请求（已试模型 %s，function %s，%s%s）",
+			strings.Join(traeTestModelCandidates(account, model), "/"),
+			strings.Join(traeChatFunctions, "/"), site.ModelHost, traeChatPath)
 	}
 	return rateLimited, lastErr
 }

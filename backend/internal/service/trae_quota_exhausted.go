@@ -20,11 +20,34 @@ import (
 // 先服务，到点自动恢复。账号本身保持 active，也不写错误状态：把限流当成账号
 // 故障会误导运维（实测曾把 3 个正常账号误标为额度耗尽）。
 //
-// 避让时长取 30 分钟：足以让限流窗口过去，又不会像「等到次日 0 点」那样把
-// 凌晨就该恢复的账号白白闲置一整天。
+// 避让时长按业务码分级（见 traeRateLimitedCooldownFor）：4011 是滑动窗口
+// 限流，几分钟就过；4008/1005 才是需要等结算或等套餐变更的长期状态。
 
-// traeRateLimitedCooldown 是触发用量限制后的避让时长。
+// traeRateLimitedCooldown 是配额类（4008/1005）限制后的避让时长。
 const traeRateLimitedCooldown = 30 * time.Minute
+
+// traeRateLimitCooldown 是 4011 滑动窗口限流的避让时长。
+//
+// 4011 表示「这一小段时间请求太多」，窗口过去即恢复。按 30 分钟避让会让早就
+// 可用的账号长期闲置，运维看到的就是「账号标记限流了但额度根本没用完」。
+const traeRateLimitCooldown = 3 * time.Minute
+
+// traeRateLimitedCooldownFor 按业务码给出避让时长。
+//
+// 三类码的恢复速度不同，必须分开：4008 额度用尽等结算、1005 套餐不允许不会
+// 短时变化，均按 30 分钟；4011 滑动窗口按 3 分钟；只有文本没有码时按 5 分钟。
+func traeRateLimitedCooldownFor(code int) time.Duration {
+	switch code {
+	case 4011:
+		return traeRateLimitCooldown
+	case 4008, 1005:
+		return traeRateLimitedCooldown
+	case 0:
+		return 5 * time.Minute
+	default:
+		return traeRateLimitedCooldown
+	}
+}
 
 // traeRateLimitedError 判定上游响应是否为用量限制 / 限流。
 //
@@ -45,13 +68,14 @@ func traeRateLimitedError(body string) bool {
 	// 4011 的措辞：exceeded the rate limit（与 4008 不同，容易被漏掉）。
 	if strings.Contains(s, "exceeded the rate limit") ||
 		strings.Contains(s, "rate limit") ||
-		strings.Contains(s, "too many requests") {
+		strings.Contains(s, "too many requests") ||
+		strings.Contains(s, "限流") {
 		return true
 	}
-	for _, code := range traeQuotaCodes {
-		if strings.Contains(s, fmt.Sprintf("%d", code)) {
-			return true
-		}
+	// 业务码只认结构化字段，不做裸子串匹配：早先的 strings.Contains(body,"1005")
+	// 会把正文里任何含这串数字的正常回包都判成限流，进而误把账号踢出调度池。
+	if code := traeUpstreamCode([]byte(body)); code != 0 && traeQuotaCode(code) {
+		return true
 	}
 	return false
 }
@@ -65,7 +89,7 @@ func markTraeRateLimited(ctx context.Context, repo AccountRepository, account *A
 	if repo == nil || account == nil || account.ID <= 0 {
 		return
 	}
-	until := time.Now().Add(traeRateLimitedCooldown)
+	until := time.Now().Add(traeRateLimitedCooldownFor(code))
 	reason := "触发上游用量限制，短时避让，到点自动恢复"
 	if code != 0 {
 		reason = fmt.Sprintf("触发上游限流（code=%d），短时避让，到点自动恢复", code)
